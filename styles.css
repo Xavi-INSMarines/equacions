@@ -1,0 +1,79 @@
+/* ============================================================================
+   ESTILS CUSTOM · UI D'APP MODERNA AMB RUTA VERTICAL CONTINUA
+   ============================================================================ */
+
+.math-display {
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: -0.02em;
+}
+
+/* Fons net tipus app UI moderna */
+.app-surface-bg {
+    background-color: #f8fafc;
+    background-image: radial-gradient(circle at 50% 0%, rgba(99, 102, 241, 0.05) 0%, transparent 55%);
+}
+
+/* Animacions suaus i discretes */
+.fade-in {
+    animation: fadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.scale-in {
+    animation: scaleIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes scaleIn {
+    from { opacity: 0; transform: scale(0.96) translateY(4px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.shake {
+    animation: shake 0.36s cubic-bezier(.36, .07, .19, .97) both;
+}
+
+@keyframes shake {
+    10%, 90% { transform: translate3d(-2px, 0, 0); }
+    20%, 80% { transform: translate3d(2px, 0, 0); }
+    30%, 50%, 70% { transform: translate3d(-3px, 0, 0); }
+    40%, 60% { transform: translate3d(3px, 0, 0); }
+}
+
+/* Línia vertical recta contínua per a la ruta de mòduls */
+.vertical-route-track {
+    position: relative;
+}
+
+.vertical-route-line {
+    position: absolute;
+    left: 21px; /* Centrat respecte al node circular de 44px (w-11) */
+    top: 22px;
+    bottom: 22px;
+    width: 2px;
+    background-color: #e2e8f0;
+    z-index: 0;
+}
+
+/* Punt polsant discret per a l'indicador "En directe" de la Vista Docent */
+@keyframes livePulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(1.25); }
+}
+
+.live-dot-pulse {
+    animation: livePulse 1.8s ease-in-out infinite;
+}
+
+/* Toast flotant */
+#toast-container {
+    pointer-events: none;
+}
+
+.toast-item {
+    pointer-events: auto;
+    animation: fadeIn 0.22s ease-out forwards;
+}

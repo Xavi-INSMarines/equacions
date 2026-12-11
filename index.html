@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Equacions · Ruta Interactiva · 3r ESO</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fonts Inter i JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col justify-between selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- BARRA SUPERIOR / HUD -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+            <!-- Marca -->
+            <div id="header-logo" class="flex items-center gap-2.5 cursor-pointer group">
+                <div class="bg-gradient-to-br from-indigo-600 to-violet-600 text-white p-2 rounded-xl shadow-sm shadow-indigo-200 group-hover:scale-105 transition-transform">
+                    <i data-lucide="compass" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-base sm:text-lg text-slate-900 leading-tight tracking-tight">Equacions</h1>
+                    <p class="text-[11px] font-semibold text-slate-400 leading-none hidden sm:block">Ruta interactiva · 3r ESO</p>
+                </div>
+            </div>
+
+            <!-- Controls de la dreta -->
+            <div class="flex items-center gap-2">
+                <!-- Píndola de l'alumne actiu -->
+                <div id="header-student-pill" class="hidden flex items-center gap-2 bg-slate-100/90 border border-slate-200/80 pl-1.5 pr-3 py-1 rounded-full">
+                    <div id="header-student-avatar" class="w-7 h-7 rounded-full bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                        AL
+                    </div>
+                    <span id="header-student-name" class="text-xs sm:text-sm font-bold text-slate-800 max-w-[100px] sm:max-w-[150px] truncate">
+                        Alumne/a
+                    </span>
+                    <span class="text-slate-300 hidden sm:inline">|</span>
+                    <span id="header-stars-badge" class="hidden sm:inline-flex items-center text-xs font-extrabold text-amber-600">
+                        0 ★
+                    </span>
+                </div>
+
+                <!-- Canviar d'usuari -->
+                <button
+                    type="button"
+                    id="btn-switch-student"
+                    title="Canviar d'usuari"
+                    class="hidden flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-700 bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 px-2.5 sm:px-3 py-2 rounded-xl transition-all"
+                >
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                    <span class="hidden md:inline">Canviar</span>
+                </button>
+
+                <!-- Botó Vista Docent -->
+                <button
+                    type="button"
+                    id="btn-open-teacher"
+                    class="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 px-3 py-2 rounded-xl transition-all"
+                >
+                    <i data-lucide="shield-check" class="w-4 h-4 text-indigo-600"></i>
+                    <span class="hidden sm:inline">Vista Docent</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- CONTINGUT PRINCIPAL -->
+    <main class="flex-grow flex flex-col">
+
+        <!-- ================================================================ -->
+        <!-- PANTALLA 1: INICI DE SESSIÓ (ACCÉS A L'AULA)                     -->
+        <!-- ================================================================ -->
+        <section id="screen-login" class="flex-grow flex items-center justify-center p-4 sm:p-6 app-surface-bg">
+            <div class="w-full max-w-md fade-in">
+                <div class="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl shadow-slate-200/70 border border-slate-200/70 p-6 sm:p-9">
+                    <div class="text-center mb-7">
+                        <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-50 to-violet-100 border border-indigo-200/70 text-indigo-600 mb-4 shadow-sm">
+                            <i data-lucide="map" class="w-8 h-8"></i>
+                        </div>
+                        <span class="inline-block text-[11px] font-extrabold uppercase tracking-widest text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full mb-2">
+                            Resolució d'Equacions
+                        </span>
+                        <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mb-2">
+                            Accés a l'aula
+                        </h2>
+                        <p class="text-slate-500 text-sm leading-relaxed">
+                            Introdueix el teu nom i classe per entrar al mapa i desar el teu progrés.
+                        </p>
+                    </div>
+
+                    <form id="login-form" class="space-y-4">
+                        <div>
+                            <label for="student-name" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                                Nom i classe (ex. Joan P. 3F)
+                            </label>
+                            <div class="relative">
+                                <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                    <i data-lucide="user" class="w-5 h-5"></i>
+                                </div>
+                                <input
+                                    type="text"
+                                    id="student-name"
+                                    placeholder="Joan P. 3F"
+                                    required
+                                    autocomplete="off"
+                                    class="w-full pl-11 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
+                                >
+                            </div>
+                            <p id="name-error" class="hidden text-rose-600 text-xs font-medium mt-1.5 flex items-center gap-1">
+                                <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+                                <span>Si us plau, escriu el teu nom i classe.</span>
+                            </p>
+                        </div>
+
+                        <button
+                            type="submit"
+                            id="btn-login-submit"
+                            class="w-full py-3.5 px-6 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-base rounded-2xl shadow-lg shadow-indigo-200 flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                        >
+                            <span id="btn-login-submit-text">Continuar</span>
+                            <i data-lucide="arrow-right" class="w-5 h-5"></i>
+                        </button>
+                    </form>
+
+                    <!-- Perfils recents en aquest dispositiu -->
+                    <div id="saved-profiles-section" class="hidden mt-7 pt-6 border-t border-slate-100">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3 text-center">
+                            Perfils recents en aquest dispositiu
+                        </p>
+                        <div id="saved-profiles-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================ -->
+        <!-- PANTALLA 2: RUTA VERTICAL DE MÒDULS (PANTALLA PRINCIPAL)         -->
+        <!-- ================================================================ -->
+        <section id="screen-map" class="hidden flex-grow app-surface-bg py-6 sm:py-8 px-4 fade-in">
+            <div class="max-w-2xl mx-auto space-y-6">
+
+                <!-- Resum superior de progrés -->
+                <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2">
+                                <h2 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">Ruta d'Equacions</h2>
+                                <span class="text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">3r ESO</span>
+                            </div>
+                            <div class="flex items-center gap-4 pt-0.5 text-xs sm:text-sm">
+                                <div class="flex items-center gap-1.5 font-semibold text-slate-600">
+                                    <i data-lucide="unlock" class="w-4 h-4 text-indigo-600"></i>
+                                    <span id="hud-unlocked-count">1 / 6</span>
+                                </div>
+                                <div class="flex items-center gap-1.5 font-semibold text-slate-600">
+                                    <i data-lucide="star" class="w-4 h-4 text-amber-400 fill-amber-400"></i>
+                                    <span id="hud-stars-count">0 / 18</span>
+                                </div>
+                                <div class="flex items-center gap-1 font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md text-xs">
+                                    <span id="hud-xp-count">0 XP</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            id="btn-quick-continue"
+                            class="w-full sm:w-auto px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold text-sm rounded-xl shadow-sm flex items-center justify-center gap-2 transition-all shrink-0"
+                        >
+                            <i data-lucide="play" class="w-4 h-4 fill-white"></i>
+                            <span id="btn-quick-continue-label">Continuar · Mòdul 1</span>
+                        </button>
+                    </div>
+
+                    <!-- Barra de progrés global -->
+                    <div class="mt-4 w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="hud-progress-bar" class="h-full bg-indigo-600 rounded-full transition-all duration-500" style="width: 6%"></div>
+                    </div>
+                </div>
+
+                <!-- Llista vertical de mòduls amb línia recta contínua -->
+                <div id="map-stage" class="py-1">
+                    <div id="map-nodes-track" class="vertical-route-track flex flex-col gap-3.5"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================ -->
+        <!-- PANTALLA 3: ESQUELET DEL MÒDUL ACTIU (LLEST PER AL CONTINGUT)    -->
+        <!-- ================================================================ -->
+        <section id="screen-module" class="hidden flex-grow app-surface-bg py-8 px-4 fade-in">
+            <div class="max-w-2xl mx-auto space-y-5">
+                <button
+                    type="button"
+                    id="btn-back-to-map"
+                    class="inline-flex items-center gap-2 text-sm font-bold text-slate-600 hover:text-indigo-700 bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 px-4 py-2.5 rounded-2xl shadow-sm transition-all"
+                >
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                    <span>Tornar al mapa</span>
+                </button>
+
+                <div class="bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/70 p-8 sm:p-10 text-center">
+                    <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100 mb-4">
+                        <i data-lucide="sparkles" class="w-8 h-8"></i>
+                    </div>
+                    <div class="flex items-center justify-center gap-2 mb-2">
+                        <span id="module-workspace-code" class="math-display text-xs font-bold px-2.5 py-0.5 rounded-lg bg-indigo-100 text-indigo-700">M1</span>
+                        <span id="module-workspace-zone" class="text-xs font-bold uppercase tracking-wider text-slate-400">Zona 1</span>
+                    </div>
+                    <h2 id="module-workspace-title" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mb-3">
+                        Mòdul 1
+                    </h2>
+                    <p class="text-slate-500 text-sm sm:text-base max-w-md mx-auto leading-relaxed">
+                        Aquest és l'espai preparat per al Mòdul 1. Quan vulguis, definim la mecànica i els exercicis d'equacions aquí dins.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- PEU DE PÀGINA -->
+    <footer class="bg-white border-t border-slate-200/70 text-center py-3.5 text-xs text-slate-400">
+        Resolució d'Equacions · 3r ESO · Les Marines
+    </footer>
+
+    <!-- ==================================================================== -->
+    <!-- MODAL: DETALL I LLANÇAMENT DEL MÒDUL                                 -->
+    <!-- ==================================================================== -->
+    <div id="modal-module-preview" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-100 scale-in">
+            <div class="flex items-start justify-between gap-3 mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white font-mono font-bold text-base flex items-center justify-center shadow-md shadow-indigo-200">
+                        <span id="preview-mod-code">M1</span>
+                    </div>
+                    <div>
+                        <span id="preview-mod-zone" class="block text-[11px] font-extrabold uppercase tracking-widest text-indigo-600">Zona 1</span>
+                        <h3 id="preview-mod-title" class="text-xl font-extrabold text-slate-900 leading-tight">Mòdul 1</h3>
+                    </div>
+                </div>
+                <button type="button" id="btn-close-module-preview" class="text-slate-400 hover:text-slate-700 p-1.5 rounded-xl hover:bg-slate-100 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <p id="preview-mod-desc" class="text-sm text-slate-600 leading-relaxed mb-5">
+                Descripció del mòdul.
+            </p>
+
+            <div class="grid grid-cols-3 gap-2.5 mb-6">
+                <div class="bg-slate-50 border border-slate-200/70 rounded-2xl p-3 text-center">
+                    <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Estrelles</span>
+                    <div id="preview-mod-stars" class="flex items-center justify-center gap-0.5"></div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200/70 rounded-2xl p-3 text-center">
+                    <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Millor nota</span>
+                    <span id="preview-mod-best" class="font-mono font-extrabold text-sm text-indigo-700">—</span>
+                </div>
+                <div class="bg-slate-50 border border-slate-200/70 rounded-2xl p-3 text-center">
+                    <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Intents</span>
+                    <span id="preview-mod-attempts" class="font-mono font-extrabold text-sm text-slate-800">0</span>
+                </div>
+            </div>
+
+            <button
+                type="button"
+                id="btn-launch-module"
+                class="w-full py-3.5 px-5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm sm:text-base rounded-2xl shadow-lg shadow-indigo-200 flex items-center justify-center gap-2 transition-all"
+            >
+                <i data-lucide="play" class="w-4 h-4 fill-white"></i>
+                <span>Començar mòdul</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================================================================== -->
+    <!-- MODAL: PIN DE L'ALUMNE (CREAR O VERIFICAR)                           -->
+    <!-- ==================================================================== -->
+    <div id="modal-student-pin" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 sm:p-8 shadow-2xl border border-slate-100 scale-in">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="bg-indigo-100 text-indigo-600 p-2.5 rounded-xl">
+                        <i data-lucide="key-round" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 id="student-pin-title" class="font-bold text-lg text-slate-900 leading-tight">PIN d'accés</h3>
+                        <p id="student-pin-username" class="text-xs font-bold text-indigo-600 truncate max-w-[190px]">Alumne/a</p>
+                    </div>
+                </div>
+                <button type="button" id="btn-close-student-pin" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <p id="student-pin-desc" class="text-sm text-slate-600 mb-4 leading-relaxed">
+                Introdueix el teu PIN de 4 números per entrar al teu espai.
+            </p>
+
+            <form id="student-pin-form" class="space-y-4">
+                <div>
+                    <input
+                        type="password"
+                        inputmode="numeric"
+                        pattern="[0-9]{4}"
+                        maxlength="4"
+                        id="student-pin-input"
+                        placeholder="••••"
+                        required
+                        autocomplete="off"
+                        class="w-full px-4 py-3.5 bg-slate-50 border-2 border-slate-200 rounded-xl text-slate-900 font-mono font-extrabold text-2xl text-center tracking-[0.5em] focus:outline-none focus:border-indigo-500 focus:bg-white transition-all"
+                    >
+                    <p id="student-pin-error" class="hidden text-rose-600 text-xs font-medium mt-2 flex items-center gap-1">
+                        <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0"></i>
+                        <span id="student-pin-error-text">El PIN no és correcte.</span>
+                    </p>
+                </div>
+
+                <div class="flex gap-2">
+                    <button
+                        type="button"
+                        id="btn-cancel-student-pin"
+                        class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm rounded-xl transition-all"
+                    >
+                        Cancel·lar
+                    </button>
+                    <button
+                        type="submit"
+                        id="btn-submit-student-pin"
+                        class="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-md transition-all disabled:opacity-60"
+                    >
+                        Confirmar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================================================================== -->
+    <!-- MODAL: LOGIN VISTA DOCENT                                            -->
+    <!-- ==================================================================== -->
+    <div id="modal-teacher-login" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 sm:p-8 shadow-2xl border border-slate-100 scale-in">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="bg-indigo-100 text-indigo-600 p-2 rounded-xl">
+                        <i data-lucide="lock" class="w-5 h-5"></i>
+                    </div>
+                    <h3 class="font-bold text-lg text-slate-900">Accés Docent</h3>
+                </div>
+                <button type="button" id="btn-close-teacher-login" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-sm text-slate-600 mb-4">
+                Inicia sessió amb el teu compte docent de Supabase per consultar el progrés de l'alumnat.
+            </p>
+            <form id="teacher-login-form" class="space-y-3">
+                <input
+                    type="email"
+                    id="teacher-email"
+                    placeholder="Correu docent"
+                    autocomplete="username"
+                    required
+                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                <div>
+                    <input
+                        type="password"
+                        id="teacher-password"
+                        placeholder="Contrasenya"
+                        autocomplete="current-password"
+                        required
+                        class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                    <p id="teacher-login-error" class="hidden text-rose-600 text-xs font-medium mt-1.5 flex items-center gap-1">
+                        <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0"></i>
+                        <span id="teacher-login-error-text">Correu o contrasenya incorrectes.</span>
+                    </p>
+                </div>
+                <button
+                    type="submit"
+                    id="btn-teacher-login-submit"
+                    class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-md transition-all disabled:opacity-60"
+                >
+                    Entrar al Panell
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================================================================== -->
+    <!-- MODAL: PANELL VISTA DOCENT                                           -->
+    <!-- ==================================================================== -->
+    <div id="modal-teacher-panel" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-slate-100 scale-in overflow-hidden">
+            <div class="p-5 sm:p-6 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/70">
+                <div class="flex items-center gap-3">
+                    <div class="bg-indigo-600 text-white p-2.5 rounded-xl">
+                        <i data-lucide="clipboard-list" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-lg text-slate-900 leading-tight">Vista Docent · Equacions</h3>
+                        <div class="mt-1">
+                            <span id="teacher-cloud-badge" class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                                Comprovant...
+                            </span>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" id="btn-refresh-teacher" title="Actualitzar dades" class="p-2 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-white border border-transparent hover:border-slate-200 transition-colors">
+                        <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" id="btn-close-teacher-panel" class="text-slate-400 hover:text-slate-700 p-2 rounded-xl hover:bg-slate-200/50 transition-colors">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Pestanyes -->
+            <div class="px-4 sm:px-6 pt-3 bg-white border-b border-slate-100 flex items-center gap-2 overflow-x-auto">
+                <button type="button" id="tab-teacher-live" class="px-4 py-2 text-xs sm:text-sm font-bold border-b-2 border-indigo-600 text-indigo-700 transition-colors whitespace-nowrap flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 live-dot-pulse"></span>
+                    <span>En directe</span>
+                    <span id="live-tab-count-badge" class="hidden text-[10px] font-extrabold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">0</span>
+                </button>
+                <button type="button" id="tab-teacher-attempts" class="px-4 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors whitespace-nowrap flex items-center gap-1.5">
+                    <i data-lucide="list-checks" class="w-3.5 h-3.5"></i>
+                    <span>Intents</span>
+                </button>
+                <button type="button" id="tab-teacher-progress" class="px-4 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors whitespace-nowrap flex items-center gap-1.5">
+                    <i data-lucide="map" class="w-3.5 h-3.5"></i>
+                    <span>Progrés Alumnes</span>
+                </button>
+                <button type="button" id="tab-teacher-pins" class="px-4 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors whitespace-nowrap flex items-center gap-1.5">
+                    <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+                    <span>PINs</span>
+                </button>
+            </div>
+
+            <!-- Cerca -->
+            <div class="p-4 sm:px-6 border-b border-slate-100 bg-white">
+                <div class="relative w-full sm:w-72">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                        <i data-lucide="search" class="w-4 h-4"></i>
+                    </div>
+                    <input
+                        type="text"
+                        id="teacher-search"
+                        placeholder="Cercar alumne/a..."
+                        class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                </div>
+            </div>
+
+            <!-- Taules -->
+            <div id="teacher-live-view" class="flex-grow overflow-y-auto p-4 sm:p-6 space-y-4">
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-3 flex items-center justify-between">
+                        <span class="text-xs font-bold text-emerald-800">Actius ara</span>
+                        <span id="live-count-active" class="font-mono font-extrabold text-lg text-emerald-700">0</span>
+                    </div>
+                    <div class="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-3 flex items-center justify-between">
+                        <span class="text-xs font-bold text-amber-800">Inactius / 2n pla</span>
+                        <span id="live-count-idle" class="font-mono font-extrabold text-lg text-amber-700">0</span>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-600">Desconnectats</span>
+                        <span id="live-count-offline" class="font-mono font-extrabold text-lg text-slate-700">0</span>
+                    </div>
+                </div>
+                <p class="text-[11px] text-slate-500 leading-relaxed">
+                    Actualització automàtica cada 10 s. Es detecta si la pestanya està en primer pla i si hi ha interacció recent (clics o teclat en els darrers 60 s).
+                </p>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                <th class="pb-3 pr-3">Alumne/a</th>
+                                <th class="pb-3 px-3">Estat en directe</th>
+                                <th class="pb-3 px-3">Ubicació</th>
+                                <th class="pb-3 pl-3 text-right">Última acció</th>
+                            </tr>
+                        </thead>
+                        <tbody id="teacher-live-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="teacher-attempts-view" class="hidden flex-grow overflow-y-auto p-4 sm:p-6">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                <th class="pb-3 pr-3">Alumne/a</th>
+                                <th class="pb-3 px-3">Mòdul</th>
+                                <th class="pb-3 px-3 text-center">Encerts</th>
+                                <th class="pb-3 px-3 text-center">Nota</th>
+                                <th class="pb-3 pl-3 text-right">Data</th>
+                            </tr>
+                        </thead>
+                        <tbody id="teacher-attempts-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="teacher-progress-view" class="hidden flex-grow overflow-y-auto p-4 sm:p-6">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                <th class="pb-3 pr-3">Alumne/a</th>
+                                <th class="pb-3 px-3 text-center">Mòduls completats</th>
+                                <th class="pb-3 px-3 text-center">Estrelles</th>
+                                <th class="pb-3 pl-3 text-right">XP</th>
+                            </tr>
+                        </thead>
+                        <tbody id="teacher-progress-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="teacher-pins-view" class="hidden flex-grow overflow-y-auto p-4 sm:p-6">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                <th class="pb-3 pr-3">Alumne/a</th>
+                                <th class="pb-3 px-3 text-center">PIN</th>
+                                <th class="pb-3 pl-3 text-right">Accions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="teacher-pins-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOASTS FLOTANTS -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-xs"></div>
+
+    <script type="module" src="./js/app.js"></script>
+</body>
+</html>

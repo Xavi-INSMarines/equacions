@@ -478,10 +478,6 @@ function generateQuestionForLevel(level, stepIndex, lastTemplateId = "") {
 }
 
 function getBlockLabel(level, stepIndex) {
-    if (level.type === "mastery-meta-1") {
-        const labels = ["1/5", "2/5", "3A/5", "3B/5", "3C/5", "4/5", "5/5"];
-        return labels[stepIndex] || `${stepIndex + 1}/5`;
-    }
     if (level.questionsCount > 1) {
         return `${stepIndex + 1}/${level.questionsCount}`;
     }
@@ -617,11 +613,49 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
             elLevelXp.classList.add("hidden");
         }
 
-        const hasShield = !isReplayMode && rankUnlocked && eff.rank === "S" && !isPerkUsed(student.student_key, currentLevel.id, "shield");
-        const hasSecondChance = !isReplayMode && rankUnlocked && eff.rank === "A" && !isPerkUsed(student.student_key, currentLevel.id, "second_chance");
+        // Avantatges per Rang S (Escut) i Rang A (Segona oportunitat): sempre visibles dins dels nivells (en gris si ja s'han usat)
+        const isRankS = rankUnlocked && eff.rank === "S";
+        const isRankA = rankUnlocked && eff.rank === "A";
+        const shieldUsed = isPerkUsed(student.student_key, currentLevel.id, "shield");
+        const secondChanceUsed = isPerkUsed(student.student_key, currentLevel.id, "second_chance");
 
-        if (badgeShield) badgeShield.classList.toggle("hidden", !hasShield);
-        if (btnSecondChance) btnSecondChance.classList.toggle("hidden", !hasSecondChance || Boolean(awaitingAction));
+        if (badgeShield) {
+            const shieldTip = document.getElementById("level-shield-tooltip");
+            if (isRankS) {
+                badgeShield.classList.remove("hidden");
+                if (shieldUsed) {
+                    badgeShield.className = "group relative inline-flex items-center gap-1 text-[11px] font-bold text-stone-400 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full cursor-help";
+                    badgeShield.title = "Escut utilitzat en aquest bloc. Es recarregarà a la següent Meta.";
+                    if (shieldTip) shieldTip.textContent = "Escut utilitzat en aquest bloc. Es recarregarà a la següent Meta.";
+                } else {
+                    badgeShield.className = "group relative inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full cursor-help";
+                    badgeShield.title = "Escut (Rang S): et protegeix automàticament d'un error entre Meta i Meta.";
+                    if (shieldTip) shieldTip.textContent = "Escut (Rang S): et protegeix automàticament d'un error entre Meta i Meta.";
+                }
+            } else {
+                badgeShield.classList.add("hidden");
+            }
+        }
+
+        if (btnSecondChance) {
+            const scTip = document.getElementById("level-second-chance-tooltip");
+            if (isRankA) {
+                btnSecondChance.classList.remove("hidden");
+                const disabled = secondChanceUsed || Boolean(awaitingAction) || isReplayMode;
+                btnSecondChance.disabled = disabled;
+                if (secondChanceUsed) {
+                    btnSecondChance.className = "group relative inline-flex items-center gap-1 text-[11px] font-bold text-stone-400 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full cursor-not-allowed";
+                    btnSecondChance.title = "Segona oportunitat utilitzada en aquest bloc. Es recarregarà a la següent Meta.";
+                    if (scTip) scTip.textContent = "Segona oportunitat utilitzada en aquest bloc. Es recarregarà a la següent Meta.";
+                } else {
+                    btnSecondChance.className = "group relative inline-flex items-center gap-1 text-[11px] font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1 rounded-full transition-colors cursor-pointer disabled:opacity-60";
+                    btnSecondChance.title = "Segona oportunitat (Rang A): clica per canviar aquesta pregunta per una altra variant (1 cop entre Meta i Meta).";
+                    if (scTip) scTip.textContent = "Segona oportunitat (Rang A): clica per canviar aquesta pregunta per una altra variant (1 cop entre Meta i Meta).";
+                }
+            } else {
+                btnSecondChance.classList.add("hidden");
+            }
+        }
     }
 
     function renderSelectCards(locked = false) {
@@ -889,7 +923,7 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
         awaitingAction = actionMode;
         btnCardsCheck.classList.add("hidden");
         btnAnalyzerCheck.classList.add("hidden");
-        if (btnSecondChance) btnSecondChance.classList.add("hidden");
+        if (btnSecondChance) btnSecondChance.disabled = true;
         feedbackBox.classList.remove("hidden");
 
         if (type === "shield") {

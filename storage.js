@@ -187,14 +187,14 @@ export async function touchStudentLastSeen(studentKey) {
 }
 
 // ----------------------------------------------------------------------------
-// PROGRÉS DE MÒDULS (eq_module_progress)
+// PROGRÉS DE NIVELLS (eq_module_progress, on module_id = level_id)
 // ----------------------------------------------------------------------------
 export function buildDefaultProgressMap() {
     const progress = {};
-    for (const mod of MODULES) {
-        progress[mod.id] = {
-            module_id: mod.id,
-            unlocked: Boolean(mod.defaultUnlocked),
+    for (const lvl of MODULES) {
+        progress[lvl.id] = {
+            module_id: lvl.id,
+            unlocked: lvl.id === 1,
             completed: false,
             best_grade: 0,
             stars: 0,
@@ -204,6 +204,49 @@ export function buildDefaultProgressMap() {
         };
     }
     return progress;
+}
+
+function normalizeSequentialUnlocks(progressMap) {
+    if (progressMap[1]) progressMap[1].unlocked = true;
+    for (let i = 1; i < MODULES.length; i++) {
+        const prev = progressMap[i];
+        const curr = progressMap[i + 1];
+        if (prev && prev.completed && curr) {
+            curr.unlocked = true;
+        }
+    }
+    return progressMap;
+}
+
+export function computeStudentSummary(progressMap) {
+    let completedLevels = 0;
+    let milestonesReached = 0;
+    let totalHits = 0;
+    let totalAttempts = 0;
+
+    for (const lvl of MODULES) {
+        const p = progressMap[lvl.id];
+        if (!p) continue;
+        if (p.completed) {
+            completedLevels++;
+            if (lvl.isMilestone) milestonesReached++;
+        }
+        totalHits += Number(p.total_hits) || 0;
+        totalAttempts += Number(p.total_questions) || 0;
+    }
+
+    const firstUnfinished = MODULES.find(l => !progressMap[l.id]?.completed);
+    const currentLevelId = firstUnfinished ? firstUnfinished.id : MODULES[MODULES.length - 1].id;
+    const earnedPoints = milestonesReached * 0.25;
+
+    return {
+        currentLevelId,
+        completedLevels,
+        milestonesReached,
+        totalHits,
+        totalAttempts,
+        earnedPoints
+    };
 }
 
 export async function fetchStudentProgress(studentKey) {
@@ -217,6 +260,8 @@ export async function fetchStudentProgress(studentKey) {
             progressMap[row.module_id] = {
                 ...progressMap[row.module_id],
                 ...row,
+                total_hits: Number(row.total_hits) || 0,
+                total_questions: Number(row.total_questions) || 0,
                 unlocked: Boolean(row.unlocked || progressMap[row.module_id].unlocked)
             };
         }
@@ -237,12 +282,12 @@ export async function fetchStudentProgress(studentKey) {
                                 ...row,
                                 best_grade: Number(row.best_grade) || 0,
                                 stars: Number(row.stars) || 0,
+                                total_hits: Number(row.total_hits) || 0,
+                                total_questions: Number(row.total_questions) || 0,
                                 unlocked: Boolean(row.unlocked || progressMap[row.module_id].unlocked)
                             };
                         }
                     });
-                    allLocal[studentKey] = progressMap;
-                    writeJSON(STORAGE_KEYS.progress, allLocal);
                 }
             }
         } catch {
@@ -250,7 +295,109 @@ export async function fetchStudentProgress(studentKey) {
         }
     }
 
+    normalizeSequentialUnlocks(progressMap);
+    allLocal[studentKey] = progressMap;
+    writeJSON(STORAGE_KEYS.progress, allLocal);
     return progressMap;
+}
+
+/**
+ * Desa l'avenç d'un nivell (encerts, intents i desbloqueig del nivell següent)
+ * tant en localStorage com a Supabase (eq_module_progress + eq_attempts).
+ */
+export async function saveLevelCompletion(studentKey, displayName, level, { hits, attempts }) {
+    const allLocal = readJSON(STORAGE_KEYS.progress, {});
+    const studentProg = allLocal[studentKey] || buildDefaultProgressMap();
+
+    const prev = studentProg[level.id] || {
+        module_id: level.id,
+        unlocked: true,
+        completed: false,
+        best_grade: 0,
+        stars: 0,
+        attempts_count: 0,
+        total_hits: 0,
+        total_questions: 0
+    };
+
+    const wasAlreadyCompleted = Boolean(prev.completed);
+    const runGrade = attempts > 0 ? Number(((hits / attempts) * 10).toFixed(2)) : 10;
+
+    // Els nivells ja completats NO compten per al Rang (ni positivament ni negativament)
+    const updatedRow = {
+        student_key: studentKey,
+        module_id: level.id,
+        unlocked: true,
+        completed: true,
+        best_grade: wasAlreadyCompleted ? Number(prev.best_grade) || 0 : Math.max(Number(prev.best_grade) || 0, runGrade),
+        stars: 0,
+        attempts_count: (Number(prev.attempts_count) || 0) + 1,
+        total_hits: wasAlreadyCompleted ? (Number(prev.total_hits) || 0) : (Number(prev.total_hits) || 0) + hits,
+        total_questions: wasAlreadyCompleted ? (Number(prev.total_questions) || 0) : (Number(prev.total_questions) || 0) + attempts,
+        updated_at: new Date().toISOString()
+    };
+
+    studentProg[level.id] = updatedRow;
+
+    // Desbloquejar automàticament el següent nivell
+    const nextId = level.id + 1;
+    let nextRowToSync = null;
+    if (studentProg[nextId] && !studentProg[nextId].unlocked) {
+        studentProg[nextId] = {
+            ...studentProg[nextId],
+            student_key: studentKey,
+            unlocked: true,
+            updated_at: new Date().toISOString()
+        };
+        nextRowToSync = studentProg[nextId];
+    }
+
+    allLocal[studentKey] = studentProg;
+    writeJSON(STORAGE_KEYS.progress, allLocal);
+
+    // Registrar intent localment
+    const attemptRecord = {
+        student_key: studentKey,
+        display_name: displayName,
+        module_id: level.id,
+        module_name: level.isMilestone ? `${level.title} · ${level.milestoneLabel}` : level.title,
+        hits,
+        total_questions: attempts,
+        grade: runGrade,
+        stars: 0,
+        xp_earned: 0,
+        created_at: new Date().toISOString()
+    };
+
+    const localAttempts = readJSON(STORAGE_KEYS.attempts, []);
+    localAttempts.unshift(attemptRecord);
+    writeJSON(STORAGE_KEYS.attempts, localAttempts.slice(0, 200));
+
+    // Sincronitzar amb Supabase en segon pla
+    if (isSupabaseConfigured()) {
+        try {
+            const upsertUrl = `${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.progress}?on_conflict=student_key,module_id`;
+            const rowsToUpsert = [updatedRow];
+            if (nextRowToSync) rowsToUpsert.push(nextRowToSync);
+
+            await Promise.all([
+                fetch(upsertUrl, {
+                    method: "POST",
+                    headers: getHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+                    body: JSON.stringify(rowsToUpsert)
+                }),
+                fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.attempts}`, {
+                    method: "POST",
+                    headers: getHeaders({ Prefer: "return=minimal" }),
+                    body: JSON.stringify(attemptRecord)
+                })
+            ]);
+        } catch {
+            // El localStorage ja té les dades segures
+        }
+    }
+
+    return normalizeSequentialUnlocks(studentProg);
 }
 
 // ----------------------------------------------------------------------------

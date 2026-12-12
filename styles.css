@@ -70,13 +70,13 @@
    ============================================================================ */
 .route-3d-viewport {
     position: relative;
-    height: calc(100vh - 245px);
-    min-height: 410px;
-    max-height: 680px;
+    height: calc(100vh - 190px);
+    min-height: 380px;
+    max-height: 700px;
     overflow: hidden;
     touch-action: none;
     user-select: none;
-    border-radius: 1.75rem;
+    border-radius: 1.5rem;
     background:
         radial-gradient(ellipse 68% 36% at 50% 14%, rgba(15, 118, 110, 0.085) 0%, transparent 72%),
         linear-gradient(to bottom, #f5f5f4 0%, #fafaf9 38%, #f4f4f5 100%);

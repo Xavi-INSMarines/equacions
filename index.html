@@ -144,76 +144,71 @@
         </section>
 
         <!-- ================================================================ -->
-        <!-- PANTALLA 2: LÍNIA VERTICAL CENTRADA + TARGETA PRINCIPAL STICKY   -->
+        <!-- PANTALLA 2: RUTA 3D + TARGETA COMPACTA (TOT EN UNA SOLA PANTALLA) -->
         <!-- ================================================================ -->
-        <section id="screen-map" class="hidden flex-grow app-surface-bg pt-2 pb-12 px-4 fade-in">
-            <div class="max-w-2xl mx-auto">
+        <section id="screen-map" class="hidden flex-grow app-surface-bg py-3 px-4 fade-in">
+            <div class="max-w-3xl mx-auto">
 
-                <!-- Targeta principal fixa a dalt -->
-                <div id="sticky-hud-wrap" class="mb-4 pt-2">
-                    <div class="bg-white rounded-2xl border border-stone-200/90 shadow-md shadow-stone-900/[0.04] p-4 sm:p-5 space-y-3.5">
-                        <div class="flex items-center justify-between gap-3">
-                            <!-- Avatar clicable + Nivell + Frase -->
-                            <div class="flex items-center gap-3.5 min-w-0">
-                                <button
-                                    type="button"
-                                    id="btn-hud-avatar"
-                                    title="Canviar avatar"
-                                    aria-label="Canviar avatar"
-                                    class="group relative w-13 h-13 sm:w-14 sm:h-14 rounded-full p-0.5 bg-stone-200 hover:bg-teal-600 shadow-sm hover:scale-105 transition-all shrink-0 cursor-pointer"
-                                >
-                                    <div id="hud-student-avatar" class="w-12 h-12 sm:w-[52px] sm:h-[52px] rounded-full overflow-hidden bg-white"></div>
-                                    <span class="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-zinc-900 text-white border-2 border-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <i data-lucide="pencil" class="w-2.5 h-2.5"></i>
-                                    </span>
-                                </button>
+                <!-- Targeta principal compacta en una sola fila -->
+                <div id="sticky-hud-wrap" class="mb-3">
+                    <div class="bg-white rounded-2xl border border-stone-200/90 shadow-sm px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+                        <!-- Esquerra: Avatar + Nivell + Frase -->
+                        <div class="flex items-center gap-3 min-w-0">
+                            <button
+                                type="button"
+                                id="btn-hud-avatar"
+                                title="Canviar avatar"
+                                aria-label="Canviar avatar"
+                                class="group relative w-11 h-11 rounded-full p-0.5 bg-stone-200 hover:bg-teal-600 shadow-sm hover:scale-105 transition-all shrink-0 cursor-pointer"
+                            >
+                                <div id="hud-student-avatar" class="w-10 h-10 rounded-full overflow-hidden bg-white"></div>
+                                <span class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-zinc-900 text-white border-2 border-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <i data-lucide="pencil" class="w-2 h-2"></i>
+                                </span>
+                            </button>
 
-                                <div class="min-w-0">
-                                    <h2 id="hud-current-level" class="text-base sm:text-lg font-extrabold text-zinc-900 tracking-tight leading-tight">Nivell 1</h2>
-                                    <p id="hud-next-milestone" class="text-xs sm:text-sm text-stone-500 mt-0.5 truncate">
-                                        Falten 7 nivells per a +0,25 p
-                                    </p>
-                                </div>
+                            <div class="min-w-0">
+                                <h2 id="hud-current-level" class="text-sm sm:text-base font-extrabold text-zinc-900 tracking-tight leading-tight">Nivell 1</h2>
+                                <p id="hud-next-milestone" class="text-[11px] sm:text-xs text-stone-500 leading-tight truncate">
+                                    Falten 4 nivells per a +0,25 p
+                                </p>
                             </div>
+                        </div>
+
+                        <!-- Dreta: Nota protagonista + Rang + XP + Continuar -->
+                        <div class="flex items-center gap-2 shrink-0 ml-auto">
+                            <button
+                                type="button"
+                                id="btn-hud-grade"
+                                class="group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50/90 hover:bg-teal-100/80 border border-teal-200/90 hover:border-teal-400 cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-sm"
+                                title="Clica per veure com funciona la nota"
+                            >
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-teal-800/80">Nota</span>
+                                <span id="hud-earned-points" class="math-display text-sm sm:text-base font-black text-teal-900 leading-none">0,00</span>
+                                <span class="text-[10px] font-semibold text-teal-700/70">p</span>
+                                <i data-lucide="info" class="w-3 h-3 text-teal-700/60 group-hover:text-teal-900 transition-colors"></i>
+                            </button>
+
+                            <!-- Rang S/A/B/C/D (només visible un cop superada la Meta 1) -->
+                            <button
+                                type="button"
+                                id="hud-efficiency-badge"
+                                class="hidden"
+                                title="Veure detall del teu rang d'eficiència"
+                            ></button>
+
+                            <!-- XP (ocult fins que es desbloquegi) -->
+                            <div id="hud-xp-badge" class="hidden"></div>
 
                             <!-- Botó Continuar -->
                             <button
                                 type="button"
                                 id="btn-quick-continue"
-                                class="px-4 sm:px-5 py-2.5 bg-zinc-900 hover:bg-zinc-800 active:scale-[0.98] text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all shrink-0"
+                                class="px-3.5 sm:px-4 py-2 bg-zinc-900 hover:bg-zinc-800 active:scale-[0.98] text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all shrink-0"
                             >
                                 <span id="btn-quick-continue-label">Continuar</span>
-                                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
                             </button>
-                        </div>
-
-                        <!-- Fila de mètriques: NOTA protagonista clicable + RANG (ocult fins Meta 1) + XP bloquejat -->
-                        <div class="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-stone-100">
-                            <!-- Nota protagonista i clicable -->
-                            <button
-                                type="button"
-                                id="btn-hud-grade"
-                                class="group inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-teal-50/90 hover:bg-teal-100/80 border border-teal-200/90 hover:border-teal-400 cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-sm"
-                                title="Clica per veure com funciona la nota"
-                            >
-                                <span class="text-[11px] font-bold uppercase tracking-wider text-teal-800/80">Nota</span>
-                                <span id="hud-earned-points" class="math-display text-base sm:text-lg font-black text-teal-900 leading-none">0,00</span>
-                                <span class="text-[11px] font-semibold text-teal-700/70">p</span>
-                                <i data-lucide="info" class="w-3.5 h-3.5 text-teal-700/60 group-hover:text-teal-900 transition-colors"></i>
-                            </button>
-
-                            <div class="flex items-center gap-2">
-                                <!-- Rang S/A/B/C/D (només visible un cop superada la Meta 1) -->
-                                <button
-                                    type="button"
-                                    id="hud-efficiency-badge"
-                                    class="hidden"
-                                    title="Veure detall del teu rang d'eficiència"
-                                ></button>
-
-                                <!-- XP (ocult fins que es desbloquegi) -->
-                                <div id="hud-xp-badge" class="hidden"></div>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -285,24 +280,30 @@
                             Selecciona totes les expressions que siguin equacions.
                         </p>
                         <div class="flex items-center gap-1.5 shrink-0">
-                            <!-- Avantatge Rang S: Escut disponible -->
+                            <!-- Avantatge Rang S: Escut (actiu en daurat / utilitzat en gris + tooltip en hover) -->
                             <span
                                 id="level-shield-badge"
-                                class="hidden inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full"
-                                title="Escut actiu (Rang S): et protegeix d'un error entre Meta i Meta"
+                                class="hidden group relative inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full cursor-help"
+                                title="Escut (Rang S): et protegeix automàticament d'un error entre Meta i Meta."
                             >
-                                <i data-lucide="shield" class="w-3.5 h-3.5 text-amber-600"></i>
+                                <i data-lucide="shield" class="w-3.5 h-3.5"></i>
                                 <span>Escut</span>
+                                <span id="level-shield-tooltip" class="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute right-0 top-[calc(100%+6px)] z-40 w-56 p-2.5 rounded-xl bg-zinc-900 text-white text-[11px] font-medium leading-snug shadow-lg text-left">
+                                    Escut (Rang S): et protegeix automàticament d'un error entre Meta i Meta.
+                                </span>
                             </span>
-                            <!-- Avantatge Rang A: Segona oportunitat -->
+                            <!-- Avantatge Rang A: Segona oportunitat (actiu en teal / utilitzat en gris + tooltip en hover) -->
                             <button
                                 type="button"
                                 id="btn-level-second-chance"
-                                class="hidden inline-flex items-center gap-1 text-[11px] font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1 rounded-full transition-colors cursor-pointer"
-                                title="Segona oportunitat (Rang A): canvia la variant 1 cop entre Meta i Meta"
+                                class="hidden group relative inline-flex items-center gap-1 text-[11px] font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1 rounded-full transition-colors cursor-pointer"
+                                title="Segona oportunitat (Rang A): canvia la variant 1 cop entre Meta i Meta."
                             >
                                 <i data-lucide="refresh-cw" class="w-3 h-3"></i>
                                 <span>2a oportunitat</span>
+                                <span id="level-second-chance-tooltip" class="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute right-0 top-[calc(100%+6px)] z-40 w-56 p-2.5 rounded-xl bg-zinc-900 text-white text-[11px] font-medium leading-snug shadow-lg text-left">
+                                    Segona oportunitat (Rang A): clica per canviar aquesta pregunta per una altra variant (1 cop entre Meta i Meta).
+                                </span>
                             </button>
                         </div>
                     </div>
@@ -883,6 +884,6 @@
     <!-- TOASTS FLOTANTS -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-xs"></div>
 
-    <script type="module" src="./app.js"></script>
+    <script type="module" src="./app.js?v=2"></script>
 </body>
 </html>

@@ -1,217 +1,472 @@
 // ============================================================================
-// PANTALLA PRINCIPAL · RUTA VERTICAL DE MÒDULS (ESTÈTICA UI D'APP)
+// PANTALLA PRINCIPAL · INTERFÍCIE 3D REAL EN PERSPECTIVA SOBRE L'EIX Z
 // ============================================================================
 
-import { MODULES } from "./config.js";
+import {
+    LEVELS,
+    XP_UNLOCK_MILESTONES,
+    getEfficiencyStats,
+    getNextMilestoneInfo
+} from "./config.js";
+import { computeStudentSummary } from "./storage.js";
+import {
+    AVATAR_CATALOG,
+    getStudentAvatarId,
+    setStudentAvatarId,
+    renderAvatarHtml
+} from "./avatars.js";
 
-export function initMap({ onEnterModule, showToast }) {
-    const mapTrack = document.getElementById("map-nodes-track");
+export function initMap({ onEnterLevel, showToast }) {
+    const mapStage = document.getElementById("map-stage");
+    const timelineRoot = document.getElementById("map-nodes-track");
+    const railProgress = document.getElementById("timeline-spine-progress");
 
-    // Resum superior de progrés
-    const hudUnlockedCount = document.getElementById("hud-unlocked-count");
-    const hudStarsCount = document.getElementById("hud-stars-count");
-    const hudXpCount = document.getElementById("hud-xp-count");
-    const hudProgressBar = document.getElementById("hud-progress-bar");
+    const btn3dBack = document.getElementById("btn-3d-back");
+    const btn3dCenter = document.getElementById("btn-3d-center");
+    const btn3dForward = document.getElementById("btn-3d-forward");
+
+    // Targeta principal sticky
+    const btnAvatar = document.getElementById("btn-hud-avatar");
+    const hudAvatarContainer = document.getElementById("hud-student-avatar");
+    const hudCurrentLevel = document.getElementById("hud-current-level");
+    const btnGrade = document.getElementById("btn-hud-grade");
+    const hudEarnedPoints = document.getElementById("hud-earned-points");
+    const hudNextMilestone = document.getElementById("hud-next-milestone");
+    const btnRankBadge = document.getElementById("hud-efficiency-badge");
+    const hudXpBadge = document.getElementById("hud-xp-badge");
     const btnQuickContinue = document.getElementById("btn-quick-continue");
     const btnQuickContinueLabel = document.getElementById("btn-quick-continue-label");
 
-    // Modal de detall / llançament de mòdul
-    const moduleModal = document.getElementById("modal-module-preview");
-    const modalModCode = document.getElementById("preview-mod-code");
-    const modalModZone = document.getElementById("preview-mod-zone");
-    const modalModTitle = document.getElementById("preview-mod-title");
-    const modalModDesc = document.getElementById("preview-mod-desc");
-    const modalModStars = document.getElementById("preview-mod-stars");
-    const modalModBest = document.getElementById("preview-mod-best");
-    const modalModAttempts = document.getElementById("preview-mod-attempts");
-    const btnLaunchModule = document.getElementById("btn-launch-module");
-    const btnClosePreview = document.getElementById("btn-close-module-preview");
+    // Modals de la targeta principal
+    const avatarModal = document.getElementById("modal-avatar-picker");
+    const avatarGrid = document.getElementById("avatar-picker-grid");
+    const btnCloseAvatar = document.getElementById("btn-close-avatar-picker");
 
+    const gradeModal = document.getElementById("modal-grade-detail");
+    const gradeModalValue = document.getElementById("grade-modal-value");
+    const gradeModalMetes = document.getElementById("grade-modal-metes");
+    const btnCloseGrade = document.getElementById("btn-close-grade-detail");
+
+    const rankModal = document.getElementById("modal-rank-detail");
+    const rankModalLetter = document.getElementById("rank-modal-letter");
+    const rankModalPercent = document.getElementById("rank-modal-percent");
+    const rankModalHits = document.getElementById("rank-modal-hits");
+    const rankModalErrors = document.getElementById("rank-modal-errors");
+    const rankModalAttempts = document.getElementById("rank-modal-attempts");
+    const btnCloseRank = document.getElementById("btn-close-rank-detail");
+
+    let currentStudent = null;
     let currentProgressMap = {};
-    let selectedModule = null;
+    let activeLevelId = 1;
+    let lastAnimatedLevelId = null;
 
-    function getActiveModule(progressMap) {
-        const unlocked = MODULES.filter(m => progressMap[m.id]?.unlocked);
-        const nextUnfinished = unlocked.find(m => !progressMap[m.id]?.completed);
-        return nextUnfinished || unlocked[unlocked.length - 1] || MODULES[0];
+    // Estat de càmera 3D sobre l'eix Z
+    const FOREGROUND_DZ = 1.45;
+    let cameraZ = 1 - FOREGROUND_DZ;
+    let targetCameraZ = 1 - FOREGROUND_DZ;
+    let rafId = null;
+    let nodeElements = []; // [{ level, el }]
+    let interactionsBound = false;
+
+    function clampCameraZ(z) {
+        const minZ = 1 - FOREGROUND_DZ - 0.15;
+        const maxZ = LEVELS.length - FOREGROUND_DZ;
+        return Math.max(minZ, Math.min(maxZ, z));
     }
 
-    function renderStarsHtml(earned = 0, sizeClass = "w-3.5 h-3.5") {
-        let html = "";
-        for (let i = 1; i <= 3; i++) {
-            const filled = i <= earned;
-            html += `<i data-lucide="star" class="${sizeClass} ${filled ? "text-amber-400 fill-amber-400" : "text-slate-200"}"></i>`;
+    function projectAllNodes() {
+        if (!mapStage || !nodeElements.length) return;
+        const H = mapStage.clientHeight || 460;
+        const horizonY = H * 0.11;
+        const floorSpan = H * 0.67;
+
+        let activeScreenY = H;
+
+        nodeElements.forEach(({ level, el }) => {
+            const dz = level.id - cameraZ;
+
+            if (dz <= 0.42 || dz > 11.5) {
+                el.style.opacity = "0";
+                el.style.pointerEvents = "none";
+                return;
+            }
+
+            // Projecció real en perspectiva: y i escala proporcionals a 1 / dz
+            const inv = FOREGROUND_DZ / dz;
+            const screenY = horizonY + floorSpan * inv;
+            const scale = Math.max(0.22, Math.min(1.38, Math.pow(inv, 0.92)));
+
+            // Opacitat: s'esvaeix suaument a l'horitzó llunyà i en passar darrere la càmera
+            let opacity = 1;
+            if (dz > 5.5) {
+                opacity = Math.max(0, 1 - (dz - 5.5) / 5.5);
+            } else if (dz < 0.95) {
+                opacity = Math.max(0, (dz - 0.42) / 0.53);
+            }
+
+            el.style.transform = `translate3d(-50%, ${screenY.toFixed(1)}px, 0) translateY(-50%) scale(${scale.toFixed(3)})`;
+            el.style.opacity = opacity.toFixed(3);
+            el.style.zIndex = String(Math.round(900 - dz * 60));
+            el.style.pointerEvents = opacity > 0.25 ? "auto" : "none";
+
+            if (level.id === activeLevelId) {
+                activeScreenY = screenY;
+            }
+        });
+
+        // Guia de progrés teal des de la base fins al nivell actiu
+        if (railProgress) {
+            const activeDz = activeLevelId - cameraZ;
+            if (activeDz <= 0.42) {
+                railProgress.style.top = "100%";
+            } else {
+                const clampedTop = Math.max(horizonY, Math.min(H, activeScreenY));
+                railProgress.style.top = `${clampedTop.toFixed(1)}px`;
+            }
         }
-        return html;
+    }
+
+    function startCameraLoop() {
+        if (rafId) return;
+        const tick = () => {
+            const diff = targetCameraZ - cameraZ;
+            if (Math.abs(diff) > 0.002) {
+                cameraZ += diff * 0.11;
+                projectAllNodes();
+                rafId = requestAnimationFrame(tick);
+            } else {
+                cameraZ = targetCameraZ;
+                projectAllNodes();
+                rafId = null;
+            }
+        };
+        rafId = requestAnimationFrame(tick);
+    }
+
+    function bind3DControls() {
+        if (interactionsBound || !mapStage) return;
+        interactionsBound = true;
+
+        // Scroll vertical suau i controlat amb roda / trackpad per moure la càmera en Z
+        mapStage.addEventListener("wheel", e => {
+            e.preventDefault();
+            const delta = e.deltaY * 0.0014;
+            targetCameraZ = clampCameraZ(targetCameraZ + delta);
+            startCameraLoop();
+        }, { passive: false });
+
+        // Arrossegament tàctil en mòbils / tauletes
+        let touchStartY = null;
+        mapStage.addEventListener("touchstart", e => {
+            if (e.touches.length === 1) touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+
+        mapStage.addEventListener("touchmove", e => {
+            if (touchStartY === null || e.touches.length !== 1) return;
+            const dy = touchStartY - e.touches[0].clientY;
+            touchStartY = e.touches[0].clientY;
+            targetCameraZ = clampCameraZ(targetCameraZ + dy * 0.005);
+            startCameraLoop();
+        }, { passive: true });
+
+        mapStage.addEventListener("touchend", () => {
+            touchStartY = null;
+        }, { passive: true });
+
+        if (btn3dBack) {
+            btn3dBack.addEventListener("click", () => {
+                targetCameraZ = clampCameraZ(targetCameraZ - 1);
+                startCameraLoop();
+            });
+        }
+        if (btn3dForward) {
+            btn3dForward.addEventListener("click", () => {
+                targetCameraZ = clampCameraZ(targetCameraZ + 1);
+                startCameraLoop();
+            });
+        }
+        if (btn3dCenter) {
+            btn3dCenter.addEventListener("click", () => {
+                targetCameraZ = clampCameraZ(activeLevelId - FOREGROUND_DZ);
+                startCameraLoop();
+            });
+        }
+
+        window.addEventListener("resize", () => projectAllNodes());
+    }
+
+    function renderAvatarInCard(studentKey, eff, rankUnlocked) {
+        const avatarId = getStudentAvatarId(studentKey);
+        hudAvatarContainer.innerHTML = renderAvatarHtml(avatarId);
+
+        if (rankUnlocked && eff.rank === "S") {
+            btnAvatar.className = "group relative w-13 h-13 sm:w-14 sm:h-14 rounded-full p-0.5 bg-gradient-to-tr from-amber-400 via-yellow-300 to-amber-500 shadow-md hover:scale-105 transition-transform shrink-0 cursor-pointer";
+        } else {
+            btnAvatar.className = "group relative w-13 h-13 sm:w-14 sm:h-14 rounded-full p-0.5 bg-stone-200 hover:bg-teal-600 shadow-sm hover:scale-105 transition-all shrink-0 cursor-pointer";
+        }
+    }
+
+    function openAvatarPicker() {
+        if (!currentStudent) return;
+        const selectedId = getStudentAvatarId(currentStudent.student_key);
+        avatarGrid.innerHTML = "";
+
+        AVATAR_CATALOG.forEach(item => {
+            const isSelected = item.id === selectedId;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = `flex items-center justify-center p-1.5 rounded-full border-2 transition-all cursor-pointer ${
+                isSelected
+                    ? "border-teal-600 bg-teal-50/70 ring-2 ring-teal-500/30 shadow-sm scale-105"
+                    : "border-transparent hover:border-stone-300 hover:scale-105"
+            }`;
+            btn.title = item.label;
+            btn.setAttribute("aria-label", item.label);
+            btn.innerHTML = `<div class="w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden shadow-sm">${renderAvatarHtml(item.id)}</div>`;
+            btn.addEventListener("click", () => {
+                setStudentAvatarId(currentStudent.student_key, item.id);
+                const summary = computeStudentSummary(currentProgressMap);
+                const eff = getEfficiencyStats(summary.totalHits, summary.totalAttempts);
+                renderAvatarInCard(currentStudent.student_key, eff, summary.milestonesReached >= 1);
+                avatarModal.classList.add("hidden");
+                showToast("Avatar actualitzat.", "success");
+            });
+            avatarGrid.appendChild(btn);
+        });
+
+        avatarModal.classList.remove("hidden");
+        if (window.lucide) window.lucide.createIcons();
+    }
+
+    function openGradeModal() {
+        const summary = computeStudentSummary(currentProgressMap);
+        const totalMilestones = LEVELS.filter(l => l.isMilestone).length;
+        gradeModalValue.textContent = `${summary.earnedPoints.toFixed(2).replace(".", ",")} p`;
+        gradeModalMetes.textContent = `${summary.milestonesReached} de ${totalMilestones} metes assolides`;
+        gradeModal.classList.remove("hidden");
+        if (window.lucide) window.lucide.createIcons();
+    }
+
+    function openRankModal() {
+        const summary = computeStudentSummary(currentProgressMap);
+        const eff = getEfficiencyStats(summary.totalHits, summary.totalAttempts);
+        const errors = Math.max(0, summary.totalAttempts - summary.totalHits);
+
+        rankModalLetter.textContent = eff.rank;
+        rankModalLetter.className = `w-14 h-14 rounded-2xl border flex items-center justify-center math-display text-2xl font-black shadow-sm ${eff.rankBoxClass}`;
+        rankModalPercent.textContent = eff.percent !== null ? `${eff.display} d'encerts` : "Sense intents encara";
+        rankModalHits.textContent = String(summary.totalHits);
+        rankModalErrors.textContent = String(errors);
+        rankModalAttempts.textContent = String(summary.totalAttempts);
+
+        rankModal.classList.remove("hidden");
+        if (window.lucide) window.lucide.createIcons();
     }
 
     function renderHud(student, progressMap) {
-        const totalModules = MODULES.length;
-        const unlockedCount = MODULES.filter(m => progressMap[m.id]?.unlocked).length;
-        const completedCount = MODULES.filter(m => progressMap[m.id]?.completed).length;
-        const totalStars = Object.values(progressMap).reduce((sum, p) => sum + (Number(p.stars) || 0), 0);
-        const maxStars = totalModules * 3;
-        const xp = Number(student?.xp) || 0;
+        const summary = computeStudentSummary(progressMap);
+        const eff = getEfficiencyStats(summary.totalHits, summary.totalAttempts);
+        const nextMs = getNextMilestoneInfo(summary.currentLevelId);
+        const rankUnlocked = summary.milestonesReached >= 1;
 
-        hudUnlockedCount.textContent = `${unlockedCount} / ${totalModules}`;
-        hudStarsCount.textContent = `${totalStars} / ${maxStars}`;
-        hudXpCount.textContent = `${xp} XP`;
+        renderAvatarInCard(student.student_key, eff, rankUnlocked);
 
-        const pct = Math.round((completedCount / totalModules) * 100);
-        hudProgressBar.style.width = `${Math.max(pct, unlockedCount > 0 ? 6 : 0)}%`;
+        hudCurrentLevel.textContent = `Nivell ${summary.currentLevelId}`;
+        hudEarnedPoints.textContent = `${summary.earnedPoints.toFixed(2).replace(".", ",")}`;
 
-        const activeMod = getActiveModule(progressMap);
-        btnQuickContinueLabel.textContent = `Continuar · ${activeMod.title}`;
-        btnQuickContinue.onclick = () => openModulePreview(activeMod);
+        if (nextMs.milestone) {
+            if (nextMs.remaining === 0) {
+                hudNextMilestone.textContent = `Aquest nivell desbloqueja ${nextMs.milestone.milestoneReward} (${nextMs.milestone.milestoneLabel})`;
+            } else {
+                const noun = nextMs.remaining === 1 ? "nivell" : "nivells";
+                hudNextMilestone.textContent = `Falten ${nextMs.remaining} ${noun} per a ${nextMs.milestone.milestoneReward}`;
+            }
+        } else {
+            hudNextMilestone.textContent = "Totes les metes disponibles completades";
+        }
+
+        if (rankUnlocked) {
+            btnRankBadge.classList.remove("hidden");
+            btnRankBadge.className = `group inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md hover:ring-2 hover:ring-teal-500/25 active:translate-y-0 ${eff.badgeClass}`;
+            btnRankBadge.innerHTML = `
+                <span class="text-[10px] uppercase tracking-wider opacity-75">Rang</span>
+                <span class="math-display text-xs font-black">${eff.rank}</span>
+                <i data-lucide="chevron-right" class="w-3.5 h-3.5 opacity-60 group-hover:translate-x-0.5 transition-transform"></i>
+            `;
+        } else {
+            btnRankBadge.classList.add("hidden");
+        }
+
+        const xpUnlocked = summary.milestonesReached >= XP_UNLOCK_MILESTONES;
+        if (xpUnlocked) {
+            hudXpBadge.classList.remove("hidden");
+            hudXpBadge.className = "inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-xl border bg-teal-50 text-teal-800 border-teal-200";
+            hudXpBadge.innerHTML = `<i data-lucide="zap" class="w-3.5 h-3.5"></i><span>${Number(student?.xp || 0)} XP</span>`;
+        } else {
+            hudXpBadge.classList.add("hidden");
+        }
+
+        const activeLvl = LEVELS.find(l => l.id === summary.currentLevelId) || LEVELS[0];
+        btnQuickContinueLabel.textContent = "Continuar";
+        btnQuickContinue.onclick = () => handleOpenLevel(activeLvl);
     }
 
-    function openModulePreview(mod) {
-        selectedModule = mod;
-        const prog = currentProgressMap[mod.id] || { stars: 0, best_grade: 0, attempts_count: 0 };
-
-        modalModCode.textContent = mod.code;
-        modalModZone.textContent = mod.zone;
-        modalModTitle.textContent = mod.title;
-        modalModDesc.textContent = mod.description;
-        modalModStars.innerHTML = renderStarsHtml(prog.stars, "w-5 h-5");
-        modalModBest.textContent = prog.attempts_count > 0 ? `${Number(prog.best_grade).toFixed(1)} / 10` : "—";
-        modalModAttempts.textContent = String(prog.attempts_count || 0);
-
-        moduleModal.classList.remove("hidden");
-        if (window.lucide) window.lucide.createIcons();
-    }
-
-    function closeModulePreview() {
-        moduleModal.classList.add("hidden");
-        selectedModule = null;
+    function handleOpenLevel(lvl) {
+        const prog = currentProgressMap[lvl.id];
+        if (!prog || !prog.unlocked) {
+            const summary = computeStudentSummary(currentProgressMap);
+            showToast(`Completa el Nivell ${summary.currentLevelId} abans d'avançar.`, "info");
+            return;
+        }
+        if (!lvl.implemented) {
+            showToast(`${lvl.title} estarà disponible properament.`, "info");
+            return;
+        }
+        onEnterLevel(lvl);
     }
 
     function renderMap(student, progressMap) {
+        currentStudent = student;
         currentProgressMap = progressMap;
         renderHud(student, progressMap);
 
-        mapTrack.innerHTML = "";
-        const activeMod = getActiveModule(progressMap);
+        const summary = computeStudentSummary(progressMap);
+        activeLevelId = summary.currentLevelId;
 
-        // Línia vertical recta contínua darrere de tots els nodes
-        const line = document.createElement("div");
-        line.className = "vertical-route-line";
-        mapTrack.appendChild(line);
+        timelineRoot.innerHTML = "";
+        nodeElements = [];
 
-        MODULES.forEach(mod => {
-            const prog = progressMap[mod.id] || { unlocked: false, completed: false, stars: 0, best_grade: 0, attempts_count: 0 };
-            const isUnlocked = Boolean(prog.unlocked);
+        LEVELS.forEach(lvl => {
+            const prog = progressMap[lvl.id] || { unlocked: false, completed: false };
             const isCompleted = Boolean(prog.completed);
-            const isCurrent = isUnlocked && activeMod && activeMod.id === mod.id;
+            const isCurrent = lvl.id === activeLevelId;
+            const isUnlocked = Boolean(prog.unlocked);
 
-            const row = document.createElement("div");
-            row.className = "relative z-10 flex items-center gap-4 sm:gap-5";
+            const wrap = document.createElement("div");
+            wrap.className = "group route-3d-node-wrap flex items-center justify-center";
+            wrap.dataset.levelId = String(lvl.id);
 
-            // 1. Node circular alineat sobre la línia recta contínua
-            const nodeBtn = document.createElement("button");
-            nodeBtn.type = "button";
-            nodeBtn.setAttribute("aria-label", isUnlocked ? `Obrir ${mod.title}` : `${mod.title} bloquejat`);
+            if (lvl.isMilestone) {
+                const pillStyle = isCompleted
+                    ? "bg-teal-700 border-teal-700 text-white meta-pill-elevated"
+                    : isCurrent
+                        ? "bg-zinc-900 border-zinc-900 text-white meta-pill-active cursor-pointer hover:scale-[1.03]"
+                        : "bg-stone-100/95 border-stone-300/90 text-stone-500 shadow-sm";
 
-            if (isCompleted) {
-                nodeBtn.className = "w-11 h-11 rounded-full bg-emerald-600 text-white border-4 border-slate-50 shadow-sm flex items-center justify-center shrink-0 cursor-pointer hover:bg-emerald-700 transition-colors";
-                nodeBtn.innerHTML = `<i data-lucide="check" class="w-5 h-5 stroke-[2.5]"></i>`;
-            } else if (isUnlocked) {
-                nodeBtn.className = `w-11 h-11 rounded-full bg-indigo-600 text-white border-4 border-slate-50 ${
-                    isCurrent ? "ring-2 ring-indigo-500/40" : ""
-                } shadow-sm flex items-center justify-center shrink-0 cursor-pointer hover:bg-indigo-700 transition-colors`;
-                nodeBtn.innerHTML = `<span class="math-display text-xs font-bold">${mod.id}</span>`;
+                const iconBoxStyle = isCompleted
+                    ? "bg-teal-600 text-white"
+                    : isCurrent
+                        ? "bg-amber-400 text-zinc-950"
+                        : "bg-stone-200/80 text-stone-400";
+
+                const rewardStyle = isCompleted
+                    ? "bg-teal-800/70 text-teal-50"
+                    : isCurrent
+                        ? "bg-amber-400/20 text-amber-300 border border-amber-400/30"
+                        : "bg-white/90 text-stone-500 border border-stone-200";
+
+                wrap.innerHTML = `
+                    <button
+                        type="button"
+                        data-open-lvl="${lvl.id}"
+                        class="inline-flex items-center gap-2.5 pl-2 pr-3.5 py-2 rounded-full border transition-transform whitespace-nowrap ${pillStyle} ${isUnlocked ? "cursor-pointer" : "cursor-not-allowed"}"
+                        title="${lvl.milestoneLabel} · ${lvl.milestoneRewardPlain}"
+                    >
+                        <span class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${iconBoxStyle}">
+                            <i data-lucide="${isCompleted ? "check" : "gem"}" class="w-4 h-4"></i>
+                        </span>
+                        <span class="text-xs sm:text-sm font-bold tracking-tight">${lvl.milestoneLabel}</span>
+                        <span class="math-display text-xs font-extrabold px-2.5 py-0.5 rounded-full ${rewardStyle}">
+                            ${lvl.milestoneRewardPlain}
+                        </span>
+                    </button>
+                `;
             } else {
-                nodeBtn.className = "w-11 h-11 rounded-full bg-white text-slate-400 border-2 border-slate-200 flex items-center justify-center shrink-0 cursor-not-allowed";
-                nodeBtn.innerHTML = `<i data-lucide="lock" class="w-4 h-4"></i>`;
+                const circleCls = isCompleted
+                    ? "w-11 h-11 rounded-full node-dot-completed text-white font-mono text-sm font-bold flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
+                    : isCurrent
+                        ? "w-14 h-14 rounded-full node-dot-current text-teal-800 font-mono text-base font-black flex items-center justify-center cursor-pointer hover:scale-105 transition-transform"
+                        : "w-10 h-10 rounded-full node-dot-locked text-stone-400 font-mono text-xs font-bold flex items-center justify-center cursor-not-allowed";
+
+                wrap.innerHTML = `
+                    ${
+                        isCompleted
+                            ? `<span class="absolute right-[calc(100%+10px)] math-display text-[11px] font-bold text-teal-800 bg-white/95 border border-stone-200 px-2 py-0.5 rounded-full shadow-sm opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap">${lvl.id}</span>`
+                            : ""
+                    }
+                    <button
+                        type="button"
+                        data-open-lvl="${lvl.id}"
+                        class="${circleCls}"
+                        aria-label="Nivell ${lvl.id}"
+                    >
+                        ${isCompleted ? `<i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>` : lvl.id}
+                    </button>
+                    ${
+                        isCurrent
+                            ? `
+                            <button
+                                type="button"
+                                data-open-lvl="${lvl.id}"
+                                class="absolute left-[calc(100%+14px)] inline-flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-white rounded-full px-3.5 py-1.5 shadow-md text-xs font-bold transition-all cursor-pointer whitespace-nowrap"
+                            >
+                                <span>Entrar</span>
+                                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                            </button>
+                            `
+                            : ""
+                    }
+                `;
             }
 
-            // 2. Targeta UI horitzontal neta
-            const card = document.createElement("button");
-            card.type = "button";
+            wrap.querySelectorAll("[data-open-lvl]").forEach(btn => {
+                btn.addEventListener("click", () => handleOpenLevel(lvl));
+            });
 
-            if (isUnlocked) {
-                card.className = `group flex-1 text-left bg-white hover:bg-indigo-50/30 border ${
-                    isCurrent ? "border-indigo-300 shadow-md shadow-indigo-100/50" : "border-slate-200 shadow-sm"
-                } hover:border-indigo-400 rounded-2xl p-4 sm:p-5 transition-all flex items-center justify-between gap-4 cursor-pointer`;
-
-                card.innerHTML = `
-                    <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2 mb-1">
-                            <span class="math-display text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">${mod.code}</span>
-                            <span class="text-[11px] font-semibold text-slate-400">${mod.zone}</span>
-                            <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                                isCompleted
-                                    ? "bg-emerald-50 text-emerald-700"
-                                    : "bg-indigo-50 text-indigo-700"
-                            }">
-                                ${isCompleted ? "Completat" : "Disponible"}
-                            </span>
-                        </div>
-                        <h3 class="text-base sm:text-lg font-bold text-slate-900 leading-snug truncate">${mod.title}</h3>
-                        <p class="text-xs sm:text-sm text-slate-500 mt-0.5 truncate">${mod.subtitle}</p>
-                    </div>
-                    <div class="flex items-center gap-3 sm:gap-4 shrink-0">
-                        <div class="hidden sm:flex items-center gap-0.5 bg-slate-50 border border-slate-200/70 px-2.5 py-1.5 rounded-xl">
-                            ${renderStarsHtml(prog.stars, "w-3.5 h-3.5")}
-                        </div>
-                        <div class="w-9 h-9 rounded-xl bg-indigo-600 group-hover:bg-indigo-700 text-white flex items-center justify-center transition-colors">
-                            <i data-lucide="chevron-right" class="w-5 h-5"></i>
-                        </div>
-                    </div>
-                `;
-
-                const handleOpen = () => openModulePreview(mod);
-                nodeBtn.addEventListener("click", handleOpen);
-                card.addEventListener("click", handleOpen);
-            } else {
-                card.className = "flex-1 text-left bg-white/75 border border-slate-200/80 rounded-2xl p-4 sm:px-5 sm:py-4 transition-all flex items-center justify-between gap-4 cursor-not-allowed";
-
-                card.innerHTML = `
-                    <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-2 mb-0.5">
-                            <span class="math-display text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md">${mod.code}</span>
-                            <span class="text-[11px] font-semibold text-slate-400">${mod.zone}</span>
-                        </div>
-                        <h3 class="text-sm sm:text-base font-bold text-slate-500 leading-snug truncate">${mod.title}</h3>
-                    </div>
-                    <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 bg-slate-100/90 border border-slate-200/70 px-3 py-1.5 rounded-xl shrink-0">
-                        <i data-lucide="lock" class="w-3.5 h-3.5"></i>
-                        <span>Bloquejat</span>
-                    </span>
-                `;
-
-                const handleLocked = () => {
-                    row.classList.remove("shake");
-                    void row.offsetWidth;
-                    row.classList.add("shake");
-                    showToast(`${mod.title} encara està bloquejat.`, "info");
-                };
-                nodeBtn.addEventListener("click", handleLocked);
-                card.addEventListener("click", handleLocked);
-            }
-
-            row.appendChild(nodeBtn);
-            row.appendChild(card);
-            mapTrack.appendChild(row);
+            timelineRoot.appendChild(wrap);
+            nodeElements.push({ level: lvl, el: wrap });
         });
 
         if (window.lucide) window.lucide.createIcons();
+        bind3DControls();
+
+        // Animació de càmera endavant per l'eix Z quan l'alumne puja de nivell
+        const desiredZ = clampCameraZ(activeLevelId - FOREGROUND_DZ);
+        if (lastAnimatedLevelId === null) {
+            cameraZ = desiredZ;
+            targetCameraZ = desiredZ;
+            projectAllNodes();
+        } else if (activeLevelId !== lastAnimatedLevelId) {
+            targetCameraZ = desiredZ;
+            startCameraLoop();
+        } else {
+            targetCameraZ = desiredZ;
+            projectAllNodes();
+        }
+        lastAnimatedLevelId = activeLevelId;
     }
 
-    btnLaunchModule.addEventListener("click", () => {
-        if (!selectedModule) return;
-        const mod = selectedModule;
-        closeModulePreview();
-        onEnterModule(mod);
+    // Listeners dels 3 modals de la targeta principal
+    btnAvatar.addEventListener("click", openAvatarPicker);
+    btnCloseAvatar.addEventListener("click", () => avatarModal.classList.add("hidden"));
+    avatarModal.addEventListener("click", e => {
+        if (e.target === avatarModal) avatarModal.classList.add("hidden");
     });
 
-    btnClosePreview.addEventListener("click", closeModulePreview);
-    moduleModal.addEventListener("click", e => {
-        if (e.target === moduleModal) closeModulePreview();
+    btnGrade.addEventListener("click", openGradeModal);
+    btnCloseGrade.addEventListener("click", () => gradeModal.classList.add("hidden"));
+    gradeModal.addEventListener("click", e => {
+        if (e.target === gradeModal) gradeModal.classList.add("hidden");
+    });
+
+    btnRankBadge.addEventListener("click", openRankModal);
+    btnCloseRank.addEventListener("click", () => rankModal.classList.add("hidden"));
+    rankModal.addEventListener("click", e => {
+        if (e.target === rankModal) rankModal.classList.add("hidden");
     });
 
     return {
         render: renderMap,
-        redrawPaths: () => {}
+        project: projectAllNodes
     };
 }

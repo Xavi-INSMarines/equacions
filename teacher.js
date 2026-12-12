@@ -2,7 +2,7 @@
 // VISTA DOCENT · EN DIRECTE, INTENTS, PROGRÉS I GESTIÓ DE PINS
 // ============================================================================
 
-import { MODULES, PRESENCE_CONFIG } from "./config.js";
+import { LEVELS, PRESENCE_CONFIG, getEfficiencyStats } from "./config.js";
 import {
     hasTeacherSession,
     signInTeacherSupabase,
@@ -231,10 +231,13 @@ export function initTeacherView({ showToast }) {
     function formatLocation(presence) {
         if (!presence) return "—";
         if (presence.current_screen === "module") {
-            const mod = MODULES.find(m => m.id === Number(presence.current_module_id));
-            return mod ? `${mod.title} (${mod.code})` : `Mòdul ${presence.current_module_id || ""}`;
+            const lvl = LEVELS.find(l => l.id === Number(presence.current_module_id));
+            if (lvl) {
+                return lvl.isMilestone ? `${lvl.title} (${lvl.milestoneLabel})` : lvl.title;
+            }
+            return `Nivell ${presence.current_module_id || ""}`;
         }
-        return "Ruta de mòduls";
+        return "Ruta de nivells";
     }
 
     function renderLiveTab() {
@@ -285,8 +288,8 @@ export function initTeacherView({ showToast }) {
             const isSelected = t.id === tab;
             t.view.classList.toggle("hidden", !isSelected);
             t.btn.className = isSelected
-                ? "px-4 py-2 text-xs sm:text-sm font-bold border-b-2 border-indigo-600 text-indigo-700 transition-colors whitespace-nowrap flex items-center gap-1.5"
-                : "px-4 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors whitespace-nowrap flex items-center gap-1.5";
+                ? "px-4 py-2 text-xs sm:text-sm font-bold border-b-2 border-teal-700 text-teal-800 transition-colors whitespace-nowrap flex items-center gap-1.5"
+                : "px-4 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-stone-500 hover:text-zinc-900 transition-colors whitespace-nowrap flex items-center gap-1.5";
         });
         renderActiveTab();
     }
@@ -329,13 +332,25 @@ export function initTeacherView({ showToast }) {
             tbodyProgress.innerHTML = filtered.map(s => {
                 const sProg = dashboardData.progressRows.filter(p => p.student_key === s.student_key);
                 const completed = sProg.filter(p => p.completed).length;
-                const stars = sProg.reduce((acc, p) => acc + (Number(p.stars) || 0), 0);
+                const milestones = sProg.filter(p => {
+                    const lvl = LEVELS.find(l => l.id === Number(p.module_id));
+                    return p.completed && lvl && lvl.isMilestone;
+                }).length;
+                const totalHits = sProg.reduce((acc, p) => acc + (Number(p.total_hits) || 0), 0);
+                const totalAttempts = sProg.reduce((acc, p) => acc + (Number(p.total_questions) || 0), 0);
+                const eff = getEfficiencyStats(totalHits, totalAttempts);
+                const points = (milestones * 0.25).toFixed(2).replace(".", ",");
                 return `
-                    <tr class="hover:bg-slate-50/70">
-                        <td class="py-3 pr-3 font-semibold text-slate-800">${escapeHtml(s.display_name)}</td>
-                        <td class="py-3 px-3 text-center font-mono text-xs">${completed} / ${MODULES.length}</td>
-                        <td class="py-3 px-3 text-center font-bold text-amber-600">${stars} ★</td>
-                        <td class="py-3 pl-3 text-right font-mono text-xs font-bold text-indigo-600">${Number(s.xp || 0)} XP</td>
+                    <tr class="hover:bg-stone-50/70">
+                        <td class="py-3 pr-3 font-semibold text-zinc-900">${escapeHtml(s.display_name)}</td>
+                        <td class="py-3 px-3 text-center font-mono text-xs text-stone-600">${completed} nivells</td>
+                        <td class="py-3 px-3 text-center">
+                            <span class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full border ${eff.badgeClass}">
+                                <span class="math-display font-extrabold">${eff.rank}</span>
+                                ${eff.percent !== null ? `<span class="opacity-75 font-mono text-[11px]">${eff.display}</span>` : ""}
+                            </span>
+                        </td>
+                        <td class="py-3 pl-3 text-right font-mono text-xs font-bold text-teal-700">${points} p</td>
                     </tr>
                 `;
             }).join("");

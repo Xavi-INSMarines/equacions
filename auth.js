@@ -49,12 +49,12 @@ export function initAuth({ onLoginSuccess, showToast }) {
         profiles.forEach(p => {
             const btn = document.createElement("button");
             btn.type = "button";
-            btn.className = "flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 text-left transition-all group";
+            btn.className = "flex items-center gap-2.5 p-2.5 rounded-xl bg-stone-50 hover:bg-teal-50/60 border border-stone-200 hover:border-teal-300 text-left transition-all group";
             btn.innerHTML = `
-                <div class="w-8 h-8 rounded-lg bg-white border border-slate-200 group-hover:border-indigo-200 group-hover:text-indigo-600 text-slate-600 font-bold text-xs flex items-center justify-center shrink-0">
+                <div class="w-8 h-8 rounded-full bg-white border border-stone-200 group-hover:border-teal-300 group-hover:text-teal-700 text-stone-600 font-bold text-xs flex items-center justify-center shrink-0">
                     ${escapeHtml(getInitials(p.displayName))}
                 </div>
-                <span class="text-sm font-semibold text-slate-700 group-hover:text-indigo-700 truncate">${escapeHtml(p.displayName)}</span>
+                <span class="text-sm font-semibold text-zinc-800 group-hover:text-teal-800 truncate">${escapeHtml(p.displayName)}</span>
             `;
             btn.addEventListener("click", () => {
                 studentNameInput.value = p.displayName;

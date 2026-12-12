@@ -200,9 +200,9 @@ export function initMap({ onEnterLevel, showToast }) {
         hudAvatarContainer.innerHTML = renderAvatarHtml(avatarId);
 
         if (rankUnlocked && eff.rank === "S") {
-            btnAvatar.className = "group relative w-13 h-13 sm:w-14 sm:h-14 rounded-full p-0.5 bg-gradient-to-tr from-amber-400 via-yellow-300 to-amber-500 shadow-md hover:scale-105 transition-transform shrink-0 cursor-pointer";
+            btnAvatar.className = "group relative w-11 h-11 rounded-full p-0.5 bg-gradient-to-tr from-amber-400 via-yellow-300 to-amber-500 shadow-sm hover:scale-105 transition-transform shrink-0 cursor-pointer";
         } else {
-            btnAvatar.className = "group relative w-13 h-13 sm:w-14 sm:h-14 rounded-full p-0.5 bg-stone-200 hover:bg-teal-600 shadow-sm hover:scale-105 transition-all shrink-0 cursor-pointer";
+            btnAvatar.className = "group relative w-11 h-11 rounded-full p-0.5 bg-stone-200 hover:bg-teal-600 shadow-sm hover:scale-105 transition-all shrink-0 cursor-pointer";
         }
     }
 

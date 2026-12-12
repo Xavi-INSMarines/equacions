@@ -2,7 +2,6 @@
 // CONTROLADOR PRINCIPAL · APP RESOLUCIÓ D'EQUACIONS
 // ============================================================================
 
-import { getInitials } from "./config.js";
 import {
     getActiveStudentSession,
     setActiveStudentSession,
@@ -11,26 +10,22 @@ import {
 } from "./storage.js";
 import { initAuth } from "./auth.js";
 import { initMap } from "./map.js";
+import { initLevelEngine } from "./levelEngine.js";
 import { initTeacherView } from "./teacher.js";
 import { createPresenceTracker } from "./presence.js";
 
 // Pantalles principals
+const appHeader = document.getElementById("app-header");
+const stickyHudWrap = document.getElementById("sticky-hud-wrap");
 const screenLogin = document.getElementById("screen-login");
 const screenMap = document.getElementById("screen-map");
 const screenModule = document.getElementById("screen-module");
 
-// Header HUD
+// Header controls
 const headerLogo = document.getElementById("header-logo");
-const headerStudentPill = document.getElementById("header-student-pill");
-const headerAvatar = document.getElementById("header-student-avatar");
-const headerStudentName = document.getElementById("header-student-name");
-const headerStarsBadge = document.getElementById("header-stars-badge");
 const btnSwitchStudent = document.getElementById("btn-switch-student");
 
-// Pantalla del Mòdul (esquelet llest per afegir exercicis)
-const moduleWorkspaceCode = document.getElementById("module-workspace-code");
-const moduleWorkspaceTitle = document.getElementById("module-workspace-title");
-const moduleWorkspaceZone = document.getElementById("module-workspace-zone");
+// Botó per tornar a la ruta des del nivell
 const btnBackToMap = document.getElementById("btn-back-to-map");
 
 // Toast container
@@ -38,14 +33,15 @@ const toastContainer = document.getElementById("toast-container");
 
 let activeStudent = null;
 let activeProgressMap = {};
+let currentScreenName = "login";
 const presenceTracker = createPresenceTracker();
 
 export function showToast(message, type = "info") {
     const toast = document.createElement("div");
     const styles = {
-        success: "bg-emerald-600 text-white shadow-emerald-200/70",
-        error: "bg-rose-600 text-white shadow-rose-200/70",
-        info: "bg-slate-900 text-white shadow-slate-300/60"
+        success: "bg-teal-700 text-white shadow-teal-900/15",
+        error: "bg-rose-600 text-white shadow-rose-900/15",
+        info: "bg-zinc-900 text-white shadow-zinc-900/20"
     };
     const icons = {
         success: "check-circle-2",
@@ -69,30 +65,38 @@ export function showToast(message, type = "info") {
     }, 2800);
 }
 
+function setHeaderCollapsed(collapsed) {
+    if (!appHeader) return;
+    appHeader.classList.toggle("app-header-hidden", collapsed);
+    if (stickyHudWrap) {
+        stickyHudWrap.classList.toggle("header-collapsed", collapsed);
+    }
+}
+
 function showScreen(name) {
+    currentScreenName = name;
     screenLogin.classList.toggle("hidden", name !== "login");
     screenMap.classList.toggle("hidden", name !== "map");
     screenModule.classList.toggle("hidden", name !== "module");
 
+    // Dins d'un nivell, ocultem la barra superior per donar màxim espai
+    if (appHeader) {
+        appHeader.classList.toggle("hidden", name === "module");
+    }
+    setHeaderCollapsed(false);
+
     const isLoggedIn = name !== "login" && Boolean(activeStudent);
-    headerStudentPill.classList.toggle("hidden", !isLoggedIn);
     btnSwitchStudent.classList.toggle("hidden", !isLoggedIn);
 
-    if (name === "map") {
-        setTimeout(() => mapController.redrawPaths(), 50);
+    if (name === "map" && mapController && mapController.project) {
+        requestAnimationFrame(() => mapController.project());
     }
+
     window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function updateHeaderHud() {
-    if (!activeStudent) return;
-    const name = activeStudent.display_name || activeStudent.displayName || "Alumne/a";
-    headerAvatar.textContent = getInitials(name);
-    headerStudentName.textContent = name;
-
-    const totalStars = Object.values(activeProgressMap).reduce((sum, p) => sum + (Number(p.stars) || 0), 0);
-    headerStarsBadge.textContent = `${totalStars} ★`;
-}
+// La barra superior es manté fixa a la pantalla principal (la ruta 3D fa scroll dins la seva targeta)
+function initHeaderScrollBehavior() {}
 
 async function enterMapForStudent(student) {
     activeStudent = {
@@ -102,24 +106,38 @@ async function enterMapForStudent(student) {
     };
 
     activeProgressMap = await fetchStudentProgress(activeStudent.student_key);
-    updateHeaderHud();
     mapController.render(activeStudent, activeProgressMap);
     presenceTracker.start(activeStudent);
     presenceTracker.setContext("map", null);
     showScreen("map");
 }
 
-function openModuleWorkspace(mod) {
-    moduleWorkspaceCode.textContent = mod.code;
-    moduleWorkspaceTitle.textContent = mod.title;
-    moduleWorkspaceZone.textContent = mod.zone;
-    presenceTracker.setContext("module", mod.id);
+function openLevelScreen(level) {
+    if (!activeStudent) return;
+    levelEngine.startLevel(activeStudent, activeProgressMap, level);
     showScreen("module");
-    if (window.lucide) window.lucide.createIcons();
+}
+
+function returnToMap() {
+    if (!activeStudent) return;
+    mapController.render(activeStudent, activeProgressMap);
+    presenceTracker.setContext("map", null);
+    showScreen("map");
 }
 
 const mapController = initMap({
-    onEnterModule: openModuleWorkspace,
+    onEnterLevel: openLevelScreen,
+    showToast
+});
+
+const levelEngine = initLevelEngine({
+    onReturnToMap: returnToMap,
+    onProgressUpdated: updatedMap => {
+        activeProgressMap = updatedMap;
+    },
+    onLevelContextChange: levelId => {
+        presenceTracker.setContext("module", levelId);
+    },
     showToast
 });
 
@@ -129,6 +147,7 @@ const authController = initAuth({
 });
 
 initTeacherView({ showToast });
+initHeaderScrollBehavior();
 
 // Navegació del Header i botons
 btnSwitchStudent.addEventListener("click", () => {
@@ -142,17 +161,11 @@ btnSwitchStudent.addEventListener("click", () => {
 });
 
 headerLogo.addEventListener("click", () => {
-    if (activeStudent) {
-        presenceTracker.setContext("map", null);
-        showScreen("map");
-    }
+    if (activeStudent) returnToMap();
 });
 
 btnBackToMap.addEventListener("click", () => {
-    if (activeStudent) {
-        presenceTracker.setContext("map", null);
-        showScreen("map");
-    }
+    if (activeStudent) returnToMap();
 });
 
 // Restaurar sessió activa si ja estava iniciada en aquest navegador

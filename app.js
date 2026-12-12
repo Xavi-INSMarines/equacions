@@ -95,8 +95,31 @@ function showScreen(name) {
     window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-// La barra superior es manté fixa a la pantalla principal (la ruta 3D fa scroll dins la seva targeta)
-function initHeaderScrollBehavior() {}
+// Ocultació suau del header en fer scroll avall / reaparició en pujar
+function initHeaderScrollBehavior() {
+    let lastScrollY = window.scrollY || 0;
+    let ticking = false;
+
+    window.addEventListener("scroll", () => {
+        if (currentScreenName !== "map" || ticking) return;
+        ticking = true;
+        requestAnimationFrame(() => {
+            const currentY = Math.max(0, window.scrollY || 0);
+            const delta = currentY - lastScrollY;
+
+            if (currentY <= 24) {
+                setHeaderCollapsed(false);
+            } else if (delta > 6 && currentY > 56) {
+                setHeaderCollapsed(true);
+            } else if (delta < -6) {
+                setHeaderCollapsed(false);
+            }
+
+            lastScrollY = currentY;
+            ticking = false;
+        });
+    }, { passive: true });
+}
 
 async function enterMapForStudent(student) {
     activeStudent = {

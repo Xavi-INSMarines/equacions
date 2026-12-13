@@ -9,15 +9,19 @@ export const SUPABASE_CONFIG = {
         students: "eq_students",
         progress: "eq_module_progress",
         attempts: "eq_attempts",
-        presence: "eq_presence"
+        presence: "eq_presence",
+        deadlines: "eq_deadlines"
     }
 };
+
+export const CLASS_GROUPS = ["3A", "3D", "3E"];
 
 export const STORAGE_KEYS = {
     students: "eq_app_students_v1",
     progress: "eq_app_progress_v1",
     attempts: "eq_app_attempts_v1",
     presence: "eq_app_presence_v1",
+    deadlines: "eq_app_deadlines_v1",
     recentProfiles: "eq_app_recent_profiles_v1",
     activeStudent: "eq_app_active_student_v1"
 };
@@ -29,50 +33,73 @@ export const PRESENCE_CONFIG = {
     inactiveThresholdMs: 60000       // > 60s sense clic/teclat = Obert però inactiu
 };
 
-// Experiència bloquejada fins completar una sèrie de Metes
-export const XP_UNLOCK_MILESTONES = 3;
+// Experiència bloquejada fins més endavant
+export const XP_UNLOCK_MILESTONES = 99;
 
-// Metes de nota cada 5 nivells (Nivell 5 = Meta 1 · +0,25 p)
+// Metes de nota i el seu pes exacte
+export const GOAL_REWARDS = {
+    5: 0.25,
+    8: 0.25,
+    12: 0.50,
+    16: 0.75
+};
+export const GOAL_LEVEL_IDS = Object.keys(GOAL_REWARDS).map(Number);
 export const MILESTONE_EVERY = 5;
 export const TOTAL_VISIBLE_LEVELS = 20;
 
+function getWorldTitleForLevel(id) {
+    if (id <= 5) return "Etapa 1: Concepte d'equació i membres";
+    if (id <= 8) return "Etapa 2: La balança i la igualtat";
+    if (id <= 12) return "Etapa 3: Transposició i estratègia";
+    if (id <= 16) return "Etapa 4: Resolució escrita d'equacions";
+    return "Etapa 5: Properament";
+}
+
+const LEVEL_SPECS = {
+    1:  { type: "select-equations",       questionsCount: 3, ui: "cards",            penaltyOnFail: false },
+    2:  { type: "select-single-equals",   questionsCount: 3, ui: "cards",            penaltyOnFail: false },
+    3:  { type: "classify-type",          questionsCount: 3, ui: "cards",            penaltyOnFail: false },
+    4:  { type: "unknown-value",          questionsCount: 3, ui: "cards",            penaltyOnFail: false },
+    5:  { type: "mastery-meta-1",         questionsCount: 7, ui: "mixed",            penaltyOnFail: false },
+    6:  { type: "linear-balance-id",      questionsCount: 4, ui: "BalanceChipsUI",   penaltyOnFail: true },
+    7:  { type: "linear-balance-solve",   questionsCount: 4, ui: "BalanceChipsUI",   penaltyOnFail: true },
+    8:  { type: "linear-balance-2sides",  questionsCount: 4, ui: "BalanceChipsUI",   penaltyOnFail: true },
+    9:  { type: "linear-transpose-op",    questionsCount: 4, ui: "TapErrorUI",       penaltyOnFail: true },
+    10: { type: "linear-drag-1step",      questionsCount: 4, ui: "DraggableTermsUI", penaltyOnFail: false },
+    11: { type: "linear-order-steps",     questionsCount: 3, ui: "DragOrderCardsUI", penaltyOnFail: false },
+    12: { type: "linear-error-prog",      questionsCount: 4, ui: "TapErrorUI",       penaltyOnFail: false },
+    13: { type: "written-gaps",           questionsCount: 4, ui: "WrittenGapsUI",    penaltyOnFail: false },
+    14: { type: "written-line-by-line",   questionsCount: 3, ui: "WrittenStepUI",    penaltyOnFail: false },
+    15: { type: "written-hybrid",         questionsCount: 4, ui: "WrittenHybridUI",  penaltyOnFail: false },
+    16: { type: "written-free-master",    questionsCount: 3, ui: "WrittenFreeUI",    penaltyOnFail: false }
+};
+
 export const LEVELS = Array.from({ length: TOTAL_VISIBLE_LEVELS }, (_, idx) => {
     const id = idx + 1;
-    const isMilestone = id % MILESTONE_EVERY === 0;
-    const milestoneIndex = isMilestone ? id / MILESTONE_EVERY : null;
-
-    let type = "numeric-solve";
-    let questionsCount = 1;
-
-    if (id === 1) {
-        type = "select-equations";
-        questionsCount = 3;
-    } else if (id === 2) {
-        type = "select-single-equals";
-        questionsCount = 3;
-    } else if (id === 3) {
-        type = "classify-type";
-        questionsCount = 3;
-    } else if (id === 4) {
-        type = "unknown-value";
-        questionsCount = 3;
-    } else if (id === 5) {
-        type = "mastery-meta-1";
-        questionsCount = 7; // Bloc 1, Bloc 2, Bloc 3 (A, B, C), Bloc 4, Bloc 5
-    }
+    const goalPos = GOAL_LEVEL_IDS.indexOf(id);
+    const isGoal = goalPos !== -1;
+    const isMilestone = isGoal;
+    const milestoneIndex = isGoal ? goalPos + 1 : null;
+    const rewardVal = isGoal ? GOAL_REWARDS[id] : 0;
+    const rewardStr = isGoal ? rewardVal.toFixed(2).replace(".", ",") : null;
+    const spec = LEVEL_SPECS[id] || { type: "upcoming", questionsCount: 1, ui: "none", penaltyOnFail: false };
 
     return {
         id,
         title: `Nivell ${id}`,
-        type,
+        worldTitle: getWorldTitleForLevel(id),
+        type: spec.type,
+        ui: spec.ui,
+        penaltyOnFail: Boolean(spec.penaltyOnFail),
+        isGoal,
         isMilestone,
         milestoneIndex,
-        milestoneRewardValue: isMilestone ? 0.25 : 0,
-        milestoneReward: isMilestone ? "+0,25 p" : null,
-        milestoneRewardPlain: isMilestone ? "0,25 p" : null,
+        milestoneRewardValue: rewardVal,
+        milestoneReward: isMilestone ? `+${rewardStr} p` : null,
+        milestoneRewardPlain: isMilestone ? `${rewardStr} p` : null,
         milestoneLabel: isMilestone ? `Meta ${milestoneIndex}` : null,
-        questionsCount,
-        implemented: id <= 5
+        questionsCount: spec.questionsCount,
+        implemented: id <= 16
     };
 });
 
@@ -162,21 +189,27 @@ export function getEfficiencyStats(hits = 0, attempts = 0) {
 
 export function getNextMilestoneInfo(currentLevelId) {
     const nextMilestone = LEVELS.find(l => l.isMilestone && l.id >= currentLevelId);
+    const prevMilestone = [...LEVELS].reverse().find(l => l.isMilestone && l.id < currentLevelId);
+    const segmentStart = prevMilestone ? prevMilestone.id + 1 : 1;
+
     if (!nextMilestone) {
         return {
             milestone: null,
             remaining: 0,
-            segmentStart: Math.max(1, currentLevelId - MILESTONE_EVERY + 1),
+            segmentStart,
             segmentEnd: currentLevelId
         };
     }
-    const segmentStart = nextMilestone.id - MILESTONE_EVERY + 1;
     return {
         milestone: nextMilestone,
         remaining: Math.max(0, nextMilestone.id - currentLevelId),
         segmentStart,
         segmentEnd: nextMilestone.id
     };
+}
+
+export function getMilestoneBlockIndex(levelId) {
+    return GOAL_LEVEL_IDS.filter(gId => gId < levelId).length;
 }
 
 export function normalizeStudentKey(name) {

@@ -3,8 +3,8 @@
 // Optimitzat per Supabase Free: latit cada 25s només en primer pla + pausa en 2n pla
 // ============================================================================
 
-import { PRESENCE_CONFIG } from "./config.js";
-import { upsertStudentPresence } from "./storage.js";
+import { PRESENCE_CONFIG } from "./config.js?v=10";
+import { upsertStudentPresence } from "./storage.js?v=14";
 
 export function createPresenceTracker() {
     let activeStudent = null;

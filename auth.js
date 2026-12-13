@@ -2,15 +2,16 @@
 // AUTENTICACIÓ D'ALUMNES · ACCÉS A L'AULA I PIN DE 4 DÍGITS
 // ============================================================================
 
-import { getInitials } from "./config.js";
+import { getInitials, CLASS_GROUPS } from "./config.js?v=10";
 import {
     findStudentByName,
     createStudentWithPin,
+    updateStudentClassGroup,
     touchStudentLastSeen,
     getRecentProfiles,
     addRecentProfile,
     setActiveStudentSession
-} from "./storage.js";
+} from "./storage.js?v=14";
 
 export function initAuth({ onLoginSuccess, showToast }) {
     const loginForm = document.getElementById("login-form");
@@ -31,11 +32,37 @@ export function initAuth({ onLoginSuccess, showToast }) {
     const pinDesc = document.getElementById("student-pin-desc");
     const pinError = document.getElementById("student-pin-error");
     const pinErrorText = document.getElementById("student-pin-error-text");
+    const classSection = document.getElementById("student-class-section");
+    const classButtonsWrap = document.getElementById("student-class-buttons");
     const btnClosePin = document.getElementById("btn-close-student-pin");
     const btnCancelPin = document.getElementById("btn-cancel-student-pin");
     const btnSubmitPin = document.getElementById("btn-submit-student-pin");
 
-    let pendingAuthState = null; // { mode: 'create' | 'verify', rawName, existingStudent }
+    let pendingAuthState = null; // { mode: 'create' | 'verify', rawName, existingStudent, needsClass }
+    let selectedClassGroup = null;
+
+    function renderClassButtons() {
+        if (!classButtonsWrap) return;
+        classButtonsWrap.innerHTML = "";
+        CLASS_GROUPS.forEach(cls => {
+            const isSel = selectedClassGroup === cls;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.dataset.classChoice = cls;
+            btn.className = `py-2.5 px-3 rounded-xl border-2 font-extrabold text-sm transition-all cursor-pointer ${
+                isSel
+                    ? "border-teal-600 bg-teal-50 text-teal-900 ring-2 ring-teal-500/25 shadow-sm"
+                    : "border-stone-200 bg-stone-50 hover:border-teal-400 hover:bg-white text-zinc-800"
+            }`;
+            btn.textContent = cls;
+            btn.addEventListener("click", () => {
+                selectedClassGroup = cls;
+                pinError.classList.add("hidden");
+                renderClassButtons();
+            });
+            classButtonsWrap.appendChild(btn);
+        });
+    }
 
     function renderRecentProfiles() {
         const profiles = getRecentProfiles();
@@ -66,18 +93,29 @@ export function initAuth({ onLoginSuccess, showToast }) {
     }
 
     function openPinModal(mode, rawName, existingStudent = null) {
-        pendingAuthState = { mode, rawName, existingStudent };
+        const needsClass = mode === "create" || !(existingStudent && existingStudent.class_group);
+        pendingAuthState = { mode, rawName, existingStudent, needsClass };
+        selectedClassGroup = existingStudent?.class_group || null;
         pinInput.value = "";
         pinError.classList.add("hidden");
-        pinUsername.textContent = existingStudent ? existingStudent.display_name : rawName;
+        pinUsername.textContent = existingStudent
+            ? (existingStudent.class_group ? `${existingStudent.display_name} · ${existingStudent.class_group}` : existingStudent.display_name)
+            : rawName;
+
+        if (classSection) {
+            classSection.classList.toggle("hidden", !needsClass);
+            if (needsClass) renderClassButtons();
+        }
 
         if (mode === "create") {
-            pinTitle.textContent = "Crea el teu PIN";
-            pinDesc.textContent = "És el teu primer accés! Tria un PIN de 4 números que recordis per protegir el teu progrés.";
+            pinTitle.textContent = "Crea el teu perfil";
+            pinDesc.textContent = "Tria la teva classe i un PIN de 4 números per guardar el teu progrés per sempre.";
             btnSubmitPin.textContent = "Crear i entrar";
         } else {
             pinTitle.textContent = "Introdueix el teu PIN";
-            pinDesc.textContent = "Aquest usuari ja existeix. Escriu el teu PIN de 4 números per carregar la teva ruta.";
+            pinDesc.textContent = needsClass
+                ? "Escriu el teu PIN de 4 números i selecciona la teva classe (només s'assigna un cop)."
+                : "Aquest usuari ja existeix. Escriu el teu PIN de 4 números per carregar la teva ruta.";
             btnSubmitPin.textContent = "Entrar";
         }
 
@@ -132,6 +170,12 @@ export function initAuth({ onLoginSuccess, showToast }) {
         e.preventDefault();
         if (!pendingAuthState) return;
 
+        if (pendingAuthState.needsClass && !selectedClassGroup) {
+            pinErrorText.textContent = "Has de triar obligatòriament la teva classe (3A, 3D o 3E).";
+            pinError.classList.remove("hidden");
+            return;
+        }
+
         const pin = pinInput.value.trim();
         if (!/^\d{4}$/.test(pin)) {
             pinErrorText.textContent = "El PIN ha de tenir exactament 4 números.";
@@ -153,11 +197,15 @@ export function initAuth({ onLoginSuccess, showToast }) {
                     pinInput.select();
                     return;
                 }
+                if (pendingAuthState.needsClass && selectedClassGroup) {
+                    await updateStudentClassGroup(student.student_key, selectedClassGroup);
+                    student.class_group = selectedClassGroup;
+                }
                 await touchStudentLastSeen(student.student_key);
                 completeLogin(student);
             } else {
-                const newStudent = await createStudentWithPin(pendingAuthState.rawName, pin);
-                showToast(`Benvingut/da, ${newStudent.display_name}! PIN creat correctament.`, "success");
+                const newStudent = await createStudentWithPin(pendingAuthState.rawName, pin, selectedClassGroup);
+                showToast(`Benvingut/da, ${newStudent.display_name} (${selectedClassGroup})! Perfil creat.`, "success");
                 completeLogin(newStudent);
             }
         } finally {

@@ -4,12 +4,14 @@
 
 import {
     LEVELS,
-    MILESTONE_EVERY,
     XP_UNLOCK_MILESTONES,
     getEfficiencyStats,
-    getNextMilestoneInfo
-} from "./config.js";
-import { computeStudentSummary, saveLevelCompletion } from "./storage.js";
+    getNextMilestoneInfo,
+    getMilestoneBlockIndex
+} from "./config.js?v=10";
+import { computeStudentSummary, saveLevelCompletion } from "./storage.js?v=14";
+import { generateLinearTask, mountLinearUI } from "./linearLevels.js?v=10";
+import { generateWrittenTask, mountWrittenUI } from "./writtenLevels.js?v=10";
 
 const PERKS_STORAGE_KEY = "eq_app_rank_perks_v1";
 
@@ -45,7 +47,7 @@ function renderTex(tex, displayMode = false) {
 // AVANTATGES PER RANG (1 ÚS ENTRE META I META)
 // ----------------------------------------------------------------------------
 function getPerkKey(studentKey, levelId, perkType) {
-    const metaBlock = Math.floor((levelId - 1) / MILESTONE_EVERY);
+    const metaBlock = getMilestoneBlockIndex(levelId);
     return `${studentKey}::block_${metaBlock}::${perkType}`;
 }
 
@@ -477,9 +479,10 @@ function generateQuestionForLevel(level, stepIndex, lastTemplateId = "") {
     return generateIdentifyEquationsBlock();
 }
 
-function getBlockLabel(level, stepIndex) {
-    if (level.questionsCount > 1) {
-        return `${stepIndex + 1}/${level.questionsCount}`;
+function getBlockLabel(level, stepIndex, totalCount = null) {
+    const total = totalCount || level.questionsCount;
+    if (total > 1) {
+        return `${stepIndex + 1}/${total}`;
     }
     return "";
 }
@@ -487,7 +490,7 @@ function getBlockLabel(level, stepIndex) {
 // ----------------------------------------------------------------------------
 // MOTOR PRINCIPAL DEL NIVELL
 // ----------------------------------------------------------------------------
-export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelContextChange, showToast }) {
+export function initLevelEngine({ onReturnToMap, onProgressUpdated, onGoalCompleted, onLevelContextChange, showToast }) {
     const elLevelBadge = document.getElementById("level-current-badge");
     const elQuestionCounter = document.getElementById("level-question-counter");
     const elHorizontalTrack = document.getElementById("level-horizontal-timeline");
@@ -516,6 +519,9 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
     const analyzerGlobalClass = document.getElementById("analyzer-global-class");
     const btnAnalyzerCheck = document.getElementById("btn-analyzer-check");
 
+    // Contenidor D: Components interactius (Nivells 6 al 15)
+    const interactiveContainer = document.getElementById("level-interactive-container");
+
     // Feedback
     const feedbackBox = document.getElementById("level-feedback-box");
     const feedbackTitle = document.getElementById("level-feedback-title");
@@ -536,6 +542,7 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
     let currentLevel = null;
     let currentQuestion = null;
     let questionIndex = 0;
+    let requiredQuestionsCount = 1;
     let levelHits = 0;
     let levelAttempts = 0;
     let isReplayMode = false;
@@ -862,7 +869,16 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
 
     function loadQuestion(isVariant = false) {
         const lastTpl = isVariant && currentQuestion?.templateId ? currentQuestion.templateId : "";
-        currentQuestion = generateQuestionForLevel(currentLevel, questionIndex, lastTpl);
+        const lastLinearKey = isVariant && currentQuestion?.variantKey ? currentQuestion.variantKey : "";
+
+        if (currentLevel.id >= 13 && currentLevel.id <= 16) {
+            currentQuestion = generateWrittenTask(currentLevel, lastLinearKey, questionIndex);
+        } else if (currentLevel.id >= 6 && currentLevel.id <= 12) {
+            currentQuestion = generateLinearTask(currentLevel, lastLinearKey, questionIndex);
+        } else {
+            currentQuestion = generateQuestionForLevel(currentLevel, questionIndex, lastTpl);
+        }
+
         awaitingAction = null;
         selectedIndices = new Set();
         classifiedMap = {};
@@ -872,7 +888,7 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
             ? `${currentLevel.title} · ${currentLevel.milestoneLabel}`
             : currentLevel.title;
 
-        const blocText = getBlockLabel(currentLevel, questionIndex);
+        const blocText = getBlockLabel(currentLevel, questionIndex, requiredQuestionsCount);
         if (blocText) {
             elQuestionCounter.textContent = blocText;
             elQuestionCounter.classList.remove("hidden");
@@ -886,8 +902,24 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
         cardsContainer.classList.add("hidden");
         numericContainer.classList.add("hidden");
         analyzerContainer.classList.add("hidden");
+        if (interactiveContainer) {
+            interactiveContainer.classList.add("hidden");
+            interactiveContainer.innerHTML = "";
+        }
 
-        if (currentQuestion.mode === "select" || currentQuestion.mode === "classify") {
+        if (currentLevel.id >= 13 && currentLevel.id <= 16 && interactiveContainer) {
+            interactiveContainer.classList.remove("hidden");
+            mountWrittenUI(interactiveContainer, currentQuestion, {
+                onSuccess: msg => handleCorrectAnswer(msg),
+                onFail: (title, specificExplanation, opts) => handleWrongAnswer(title, specificExplanation, opts)
+            });
+        } else if (currentLevel.id >= 6 && currentLevel.id <= 12 && interactiveContainer) {
+            interactiveContainer.classList.remove("hidden");
+            mountLinearUI(interactiveContainer, currentQuestion, {
+                onSuccess: msg => handleCorrectAnswer(msg),
+                onFail: (title, specificExplanation, opts) => handleWrongAnswer(title, specificExplanation, opts)
+            });
+        } else if (currentQuestion.mode === "select" || currentQuestion.mode === "classify") {
             cardsContainer.classList.remove("hidden");
             btnCardsCheck.classList.remove("hidden");
             btnCardsCheck.disabled = false;
@@ -910,6 +942,7 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
         progressMap = activeProgressMap;
         currentLevel = level;
         questionIndex = 0;
+        requiredQuestionsCount = level.questionsCount;
         levelHits = 0;
         levelAttempts = 0;
         isReplayMode = Boolean(progressMap[level.id]?.completed);
@@ -930,6 +963,12 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
             feedbackBox.className = "mt-5 p-4 sm:p-5 rounded-2xl border border-amber-300 bg-amber-50/90 fade-in";
             feedbackTitle.className = "font-bold text-sm sm:text-base text-amber-900 mb-1 flex items-center gap-2";
             feedbackTitle.innerHTML = `<i data-lucide="shield" class="w-4 h-4 shrink-0 text-amber-600"></i><span>${title}</span>`;
+            feedbackBody.className = "text-xs sm:text-sm text-amber-950/85 leading-relaxed";
+            btnFeedbackAction.className = "mt-4 w-full py-3 px-4 bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 transition-all";
+        } else if (type === "warning") {
+            feedbackBox.className = "mt-5 p-4 sm:p-5 rounded-2xl border border-amber-300 bg-amber-50/85 fade-in";
+            feedbackTitle.className = "font-bold text-sm sm:text-base text-amber-900 mb-1 flex items-center gap-2";
+            feedbackTitle.innerHTML = `<i data-lucide="scale" class="w-4 h-4 shrink-0 text-amber-600"></i><span>${title}</span>`;
             feedbackBody.className = "text-xs sm:text-sm text-amber-950/85 leading-relaxed";
             btnFeedbackAction.className = "mt-4 w-full py-3 px-4 bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 transition-all";
         } else if (type === "error") {
@@ -955,9 +994,17 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
     function openMilestoneModal(level, updatedProgressMap) {
         const summary = computeStudentSummary(updatedProgressMap);
         const eff = getEfficiencyStats(summary.totalHits, summary.totalAttempts);
+        const row = updatedProgressMap[level.id];
+        const isLate = Boolean(row?.is_late);
+        const pts = (row?.points_earned !== null && row?.points_earned !== undefined)
+            ? Number(row.points_earned)
+            : (isLate ? level.milestoneRewardValue * 0.5 : level.milestoneRewardValue);
+        const ptsStr = `+${pts.toFixed(2).replace(".", ",")} p`;
 
         milestoneModalTitle.textContent = `${level.milestoneLabel} assolida!`;
-        milestoneModalReward.textContent = `${level.milestoneReward} de nota`;
+        milestoneModalReward.textContent = isLate
+            ? `${ptsStr} (50% · fora de termini)`
+            : `${ptsStr} de nota`;
         milestoneModalEff.textContent = `Rang actual: ${eff.rank} (${eff.display})`;
         milestoneModal.classList.remove("hidden");
         if (window.lucide) window.lucide.createIcons();
@@ -970,11 +1017,11 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
         }
         renderHeaderStats();
 
-        if (questionIndex + 1 < currentLevel.questionsCount) {
-            const nextLabel = getBlockLabel(currentLevel, questionIndex + 1);
+        if (questionIndex + 1 < requiredQuestionsCount) {
+            const nextLabel = getBlockLabel(currentLevel, questionIndex + 1, requiredQuestionsCount);
             showFeedback({
                 type: "success",
-                title: `${getBlockLabel(currentLevel, questionIndex)} superat!`,
+                title: `${getBlockLabel(currentLevel, questionIndex, requiredQuestionsCount)} superat!`,
                 body: detailMsg || "Totes les respostes són correctes. Passa al següent exercici.",
                 actionLabel: `Continuar (${nextLabel})`,
                 actionMode: "next-question"
@@ -986,12 +1033,21 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
             student.student_key,
             student.display_name,
             currentLevel,
-            { hits: levelHits, attempts: levelAttempts }
+            { hits: levelHits, attempts: levelAttempts, classGroup: student.class_group || null }
         );
         progressMap = updatedProgress;
         onProgressUpdated(updatedProgress);
 
-        if (currentLevel.isMilestone && !isReplayMode) {
+        if (currentLevel.isGoal && !isReplayMode) {
+            const failedAttempts = Math.max(0, levelAttempts - levelHits);
+            if (typeof onGoalCompleted === "function") {
+                onGoalCompleted({
+                    studentKey: student.student_key,
+                    levelId: currentLevel.id,
+                    milestoneLabel: currentLevel.milestoneLabel,
+                    failedAttempts
+                });
+            }
             openMilestoneModal(currentLevel, updatedProgress);
             return;
         }
@@ -1016,7 +1072,21 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
         }
     }
 
-    function handleWrongAnswer(errorTitle) {
+    function handleWrongAnswer(errorTitle, customExplanation = "", { severity = "error", noPenalty = false } = {}) {
+        const explanation = customExplanation || currentQuestion.explanation || "";
+
+        // Avís pedagògic sense penalització (ex: escriure la solució directament sense passos intermedis)
+        if (noPenalty) {
+            showFeedback({
+                type: "warning",
+                title: errorTitle || "Has de fer el procediment pas a pas",
+                body: `${explanation} Prova-ho ara amb una altra variant.`,
+                actionLabel: "Tornar-ho a provar",
+                actionMode: "variant"
+            });
+            return;
+        }
+
         const { eff, rankUnlocked } = getCurrentRankInfo();
         const canUseShield = !isReplayMode && rankUnlocked && eff.rank === "S" && !isPerkUsed(student.student_key, currentLevel.id, "shield");
 
@@ -1026,7 +1096,7 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
             showFeedback({
                 type: "shield",
                 title: "Escut activat! (Rang S)",
-                body: `El teu escut t'ha protegit: aquest error no penalitza el teu rang. ${currentQuestion.explanation}`,
+                body: `El teu escut t'ha protegit: aquest intent no penalitza el teu rang. ${explanation}`,
                 actionLabel: "Tornar-ho a provar",
                 actionMode: "variant"
             });
@@ -1036,12 +1106,22 @@ export function initLevelEngine({ onReturnToMap, onProgressUpdated, onLevelConte
         if (!isReplayMode) {
             levelAttempts++;
         }
+
+        // Regla global de penalització (Nivells 6, 7, 8 i 9): manté la pregunta actual amb variant i suma +1 al total (de 4 a 5)
+        let penaltyNote = "";
+        if (currentLevel.penaltyOnFail) {
+            if (requiredQuestionsCount < currentLevel.questionsCount + 1) {
+                requiredQuestionsCount = currentLevel.questionsCount + 1;
+                penaltyNote = ` S'afegeix 1 activitat extra (${questionIndex + 1}/${requiredQuestionsCount}).`;
+            }
+        }
+
         renderHeaderStats();
 
         showFeedback({
-            type: "error",
+            type: severity === "warning" ? "warning" : "error",
             title: errorTitle || "Hi ha algun error",
-            body: `${currentQuestion.explanation} Prova-ho ara amb un altre exemple.`,
+            body: `${explanation}${penaltyNote} Prova-ho ara amb una altra variant.`,
             actionLabel: "Tornar-ho a provar",
             actionMode: "variant"
         });

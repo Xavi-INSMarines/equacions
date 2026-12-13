@@ -2,7 +2,7 @@
 // CAPA DE DADES · SUPABASE (TAULES NOVES) + RESPALD LOCAL (localStorage)
 // ============================================================================
 
-import { SUPABASE_CONFIG, STORAGE_KEYS, MODULES, normalizeStudentKey } from "./config.js";
+import { SUPABASE_CONFIG, STORAGE_KEYS, MODULES, normalizeStudentKey } from "./config.js?v=10";
 
 let teacherAccessToken = null;
 let cloudAvailable = true;
@@ -75,6 +75,7 @@ export function setActiveStudentSession(student) {
     writeJSON(STORAGE_KEYS.activeStudent, {
         studentKey: student.student_key || student.studentKey,
         displayName: student.display_name || student.displayName,
+        classGroup: student.class_group || student.classGroup || null,
         xp: Number(student.xp) || 0,
         loggedInAt: Date.now()
     });
@@ -105,8 +106,13 @@ export async function findStudentByName(rawName) {
                 cloudAvailable = true;
                 const rows = await res.json();
                 if (Array.isArray(rows) && rows.length > 0) {
-                    saveLocalStudent(rows[0]);
-                    return rows[0];
+                    const localExisting = getLocalStudentsMap()[key];
+                    const merged = {
+                        ...rows[0],
+                        class_group: rows[0].class_group || localExisting?.class_group || null
+                    };
+                    saveLocalStudent(merged);
+                    return merged;
                 }
                 return null;
             }
@@ -122,7 +128,7 @@ export async function findStudentByName(rawName) {
     return localMap[key] || null;
 }
 
-export async function createStudentWithPin(rawName, pinCode) {
+export async function createStudentWithPin(rawName, pinCode, classGroup = null) {
     const cleanName = String(rawName || "").trim();
     const key = normalizeStudentKey(cleanName);
     const nowIso = new Date().toISOString();
@@ -131,6 +137,7 @@ export async function createStudentWithPin(rawName, pinCode) {
         student_key: key,
         display_name: cleanName,
         pin_code: String(pinCode),
+        class_group: classGroup || null,
         xp: 0,
         created_at: nowIso,
         last_seen_at: nowIso
@@ -141,17 +148,27 @@ export async function createStudentWithPin(rawName, pinCode) {
     if (isSupabaseConfigured()) {
         try {
             const url = `${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.students}`;
-            const res = await fetch(url, {
+            let res = await fetch(url, {
                 method: "POST",
                 headers: getHeaders({ Prefer: "return=representation" }),
                 body: JSON.stringify(studentRecord)
             });
+            // Si la columna class_group encara no s'ha migrat a Supabase, reintentem sense ella
+            if (!res.ok && res.status === 400) {
+                const { class_group: _omit, ...legacyRecord } = studentRecord;
+                res = await fetch(url, {
+                    method: "POST",
+                    headers: getHeaders({ Prefer: "return=representation" }),
+                    body: JSON.stringify(legacyRecord)
+                });
+            }
             if (res.ok) {
                 cloudAvailable = true;
                 const rows = await res.json();
                 if (Array.isArray(rows) && rows[0]) {
-                    saveLocalStudent(rows[0]);
-                    return rows[0];
+                    const merged = { ...rows[0], class_group: rows[0].class_group || classGroup || null };
+                    saveLocalStudent(merged);
+                    return merged;
                 }
             } else {
                 cloudAvailable = false;
@@ -162,6 +179,137 @@ export async function createStudentWithPin(rawName, pinCode) {
     }
 
     return studentRecord;
+}
+
+export async function updateStudentClassGroup(studentKey, classGroup) {
+    const localMap = getLocalStudentsMap();
+    if (localMap[studentKey]) {
+        localMap[studentKey].class_group = classGroup;
+        writeJSON(STORAGE_KEYS.students, localMap);
+    }
+    if (isSupabaseConfigured()) {
+        try {
+            const url = `${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.students}?student_key=eq.${encodeURIComponent(studentKey)}`;
+            await fetch(url, {
+                method: "PATCH",
+                headers: getHeaders({ Prefer: "return=minimal" }),
+                body: JSON.stringify({ class_group: classGroup })
+            });
+        } catch {
+            // Silenciós
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// DATES LÍMIT PER CLASSE I NIVELL (eq_deadlines + localStorage)
+// Format: { "3A": { "5": "2026-12-18T23:59:00.000Z" }, "3D": {}, "3E": {} }
+// ----------------------------------------------------------------------------
+export function getLocalDeadlines() {
+    const raw = readJSON(STORAGE_KEYS.deadlines, {});
+    return {
+        "3A": raw["3A"] || {},
+        "3D": raw["3D"] || {},
+        "3E": raw["3E"] || {}
+    };
+}
+
+export async function fetchDeadlines() {
+    const merged = getLocalDeadlines();
+    if (isSupabaseConfigured()) {
+        try {
+            const url = `${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.deadlines}?select=*`;
+            const res = await fetch(url, { headers: getHeaders() });
+            if (res.ok) {
+                const rows = await res.json();
+                if (Array.isArray(rows)) {
+                    const fresh = { "3A": {}, "3D": {}, "3E": {} };
+                    rows.forEach(r => {
+                        if (!fresh[r.class_group]) fresh[r.class_group] = {};
+                        if (r.deadline_at) fresh[r.class_group][String(r.level_id)] = r.deadline_at;
+                    });
+                    writeJSON(STORAGE_KEYS.deadlines, fresh);
+                    return fresh;
+                }
+            }
+        } catch {
+            // Respald local
+        }
+    }
+    return merged;
+}
+
+export async function saveDeadline(classGroup, levelId, isoDeadlineOrNull) {
+    const all = getLocalDeadlines();
+    if (!all[classGroup]) all[classGroup] = {};
+
+    if (isoDeadlineOrNull) {
+        all[classGroup][String(levelId)] = isoDeadlineOrNull;
+    } else {
+        delete all[classGroup][String(levelId)];
+    }
+    writeJSON(STORAGE_KEYS.deadlines, all);
+
+    if (isSupabaseConfigured()) {
+        try {
+            if (isoDeadlineOrNull) {
+                const url = `${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.deadlines}?on_conflict=class_group,level_id`;
+                await fetch(url, {
+                    method: "POST",
+                    headers: getHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }, true),
+                    body: JSON.stringify({
+                        class_group: classGroup,
+                        level_id: Number(levelId),
+                        deadline_at: isoDeadlineOrNull,
+                        updated_at: new Date().toISOString()
+                    })
+                });
+            } else {
+                const url = `${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.deadlines}?class_group=eq.${encodeURIComponent(classGroup)}&level_id=eq.${Number(levelId)}`;
+                await fetch(url, {
+                    method: "DELETE",
+                    headers: getHeaders({}, true)
+                });
+            }
+        } catch {
+            // Guardat localment
+        }
+    }
+
+    return all;
+}
+
+/**
+ * Retorna la data límit efectiva per a un nivell i classe:
+ * Si el nivell no té data pròpia, hereta automàticament la del nivell superior més proper amb data fixada.
+ */
+export function getDeadlineForLevel(deadlinesMap, classGroup, levelId) {
+    const info = getDeadlineInfoForLevel(deadlinesMap, classGroup, levelId);
+    return info ? info.deadlineAt : null;
+}
+
+export function getDeadlineInfoForLevel(deadlinesMap, classGroup, levelId) {
+    if (!deadlinesMap || !classGroup) return null;
+    const clsMap = deadlinesMap[classGroup];
+    if (!clsMap) return null;
+
+    const targetId = Number(levelId);
+    if (clsMap[String(targetId)]) {
+        return { deadlineAt: clsMap[String(targetId)], sourceLevelId: targetId, inherited: false };
+    }
+
+    // Cerca el nivell superior més proper (k > targetId) amb data límit assignada
+    const higherIds = Object.keys(clsMap)
+        .map(Number)
+        .filter(k => !Number.isNaN(k) && k > targetId && clsMap[String(k)])
+        .sort((a, b) => a - b);
+
+    if (higherIds.length > 0) {
+        const srcId = higherIds[0];
+        return { deadlineAt: clsMap[String(srcId)], sourceLevelId: srcId, inherited: true };
+    }
+
+    return null;
 }
 
 export async function touchStudentLastSeen(studentKey) {
@@ -221,15 +369,37 @@ function normalizeSequentialUnlocks(progressMap) {
 export function computeStudentSummary(progressMap) {
     let completedLevels = 0;
     let milestonesReached = 0;
+    let onTimeMilestones = 0;
+    let lateMilestones = 0;
     let totalHits = 0;
     let totalAttempts = 0;
+    let earnedPoints = 0;
+    const milestoneDetails = [];
 
     for (const lvl of MODULES) {
         const p = progressMap[lvl.id];
         if (!p) continue;
         if (p.completed) {
             completedLevels++;
-            if (lvl.isMilestone) milestonesReached++;
+            if (lvl.isMilestone) {
+                milestonesReached++;
+                const maxPts = Number(lvl.milestoneRewardValue) || 0;
+                const isLate = Boolean(p.is_late);
+                const pts = (p.points_earned !== null && p.points_earned !== undefined && p.points_earned !== "")
+                    ? Number(p.points_earned)
+                    : (isLate ? maxPts * 0.5 : maxPts);
+                earnedPoints += pts;
+                if (isLate) lateMilestones++;
+                else onTimeMilestones++;
+                milestoneDetails.push({
+                    id: lvl.id,
+                    label: lvl.milestoneLabel,
+                    maxPoints: maxPts,
+                    earnedPoints: pts,
+                    isLate,
+                    completedAt: p.completed_at || p.updated_at || null
+                });
+            }
         }
         totalHits += Number(p.total_hits) || 0;
         totalAttempts += Number(p.total_questions) || 0;
@@ -237,12 +407,14 @@ export function computeStudentSummary(progressMap) {
 
     const firstUnfinished = MODULES.find(l => !progressMap[l.id]?.completed);
     const currentLevelId = firstUnfinished ? firstUnfinished.id : MODULES[MODULES.length - 1].id;
-    const earnedPoints = milestonesReached * 0.25;
 
     return {
         currentLevelId,
         completedLevels,
         milestonesReached,
+        onTimeMilestones,
+        lateMilestones,
+        milestoneDetails,
         totalHits,
         totalAttempts,
         earnedPoints
@@ -277,14 +449,18 @@ export async function fetchStudentProgress(studentKey) {
                 if (Array.isArray(rows)) {
                     rows.forEach(row => {
                         if (progressMap[row.module_id]) {
+                            const prevLocal = progressMap[row.module_id];
                             progressMap[row.module_id] = {
-                                ...progressMap[row.module_id],
+                                ...prevLocal,
                                 ...row,
                                 best_grade: Number(row.best_grade) || 0,
                                 stars: Number(row.stars) || 0,
                                 total_hits: Number(row.total_hits) || 0,
                                 total_questions: Number(row.total_questions) || 0,
-                                unlocked: Boolean(row.unlocked || progressMap[row.module_id].unlocked)
+                                completed_at: row.completed_at || prevLocal.completed_at || null,
+                                is_late: row.is_late !== undefined && row.is_late !== null ? Boolean(row.is_late) : Boolean(prevLocal.is_late),
+                                points_earned: (row.points_earned !== undefined && row.points_earned !== null) ? Number(row.points_earned) : prevLocal.points_earned,
+                                unlocked: Boolean(row.unlocked || prevLocal.unlocked)
                             };
                         }
                     });
@@ -305,7 +481,7 @@ export async function fetchStudentProgress(studentKey) {
  * Desa l'avenç d'un nivell (encerts, intents i desbloqueig del nivell següent)
  * tant en localStorage com a Supabase (eq_module_progress + eq_attempts).
  */
-export async function saveLevelCompletion(studentKey, displayName, level, { hits, attempts }) {
+export async function saveLevelCompletion(studentKey, displayName, level, { hits, attempts, classGroup = null }) {
     const allLocal = readJSON(STORAGE_KEYS.progress, {});
     const studentProg = allLocal[studentKey] || buildDefaultProgressMap();
 
@@ -322,6 +498,22 @@ export async function saveLevelCompletion(studentKey, displayName, level, { hits
 
     const wasAlreadyCompleted = Boolean(prev.completed);
     const runGrade = attempts > 0 ? Number(((hits / attempts) * 10).toFixed(2)) : 10;
+    const nowIso = new Date().toISOString();
+
+    // Comprovació de data límit per a la classe de l'alumne (només la primera vegada que supera el nivell)
+    let completedAt = prev.completed_at || nowIso;
+    let isLate = Boolean(prev.is_late);
+    let pointsEarned = prev.points_earned;
+
+    if (!wasAlreadyCompleted) {
+        completedAt = nowIso;
+        const deadlines = getLocalDeadlines();
+        const effectiveClass = classGroup || getLocalStudentsMap()[studentKey]?.class_group || null;
+        const deadlineIso = getDeadlineForLevel(deadlines, effectiveClass, level.id);
+        isLate = Boolean(deadlineIso && new Date(nowIso).getTime() > new Date(deadlineIso).getTime());
+        const baseReward = level.isMilestone ? (Number(level.milestoneRewardValue) || 0) : 0;
+        pointsEarned = isLate ? Number((baseReward * 0.5).toFixed(3)) : baseReward;
+    }
 
     // Els nivells ja completats NO compten per al Rang (ni positivament ni negativament)
     const updatedRow = {
@@ -334,7 +526,10 @@ export async function saveLevelCompletion(studentKey, displayName, level, { hits
         attempts_count: (Number(prev.attempts_count) || 0) + 1,
         total_hits: wasAlreadyCompleted ? (Number(prev.total_hits) || 0) : (Number(prev.total_hits) || 0) + hits,
         total_questions: wasAlreadyCompleted ? (Number(prev.total_questions) || 0) : (Number(prev.total_questions) || 0) + attempts,
-        updated_at: new Date().toISOString()
+        completed_at: completedAt,
+        is_late: isLate,
+        points_earned: pointsEarned,
+        updated_at: nowIso
     };
 
     studentProg[level.id] = updatedRow;
@@ -380,18 +575,25 @@ export async function saveLevelCompletion(studentKey, displayName, level, { hits
             const rowsToUpsert = [updatedRow];
             if (nextRowToSync) rowsToUpsert.push(nextRowToSync);
 
-            await Promise.all([
-                fetch(upsertUrl, {
+            const progRes = await fetch(upsertUrl, {
+                method: "POST",
+                headers: getHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+                body: JSON.stringify(rowsToUpsert)
+            });
+            // Si les columnes noves (completed_at, is_late, points_earned) encara no existeixen a Supabase, reintentem sense elles
+            if (!progRes.ok && progRes.status === 400) {
+                const legacyRows = rowsToUpsert.map(({ completed_at, is_late, points_earned, ...rest }) => rest);
+                await fetch(upsertUrl, {
                     method: "POST",
                     headers: getHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
-                    body: JSON.stringify(rowsToUpsert)
-                }),
-                fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.attempts}`, {
-                    method: "POST",
-                    headers: getHeaders({ Prefer: "return=minimal" }),
-                    body: JSON.stringify(attemptRecord)
-                })
-            ]);
+                    body: JSON.stringify(legacyRows)
+                });
+            }
+            await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.attempts}`, {
+                method: "POST",
+                headers: getHeaders({ Prefer: "return=minimal" }),
+                body: JSON.stringify(attemptRecord)
+            });
         } catch {
             // El localStorage ja té les dades segures
         }
@@ -526,9 +728,23 @@ export async function fetchTeacherDashboardData() {
 
             if (resStudents.ok && resAttempts.ok && resProgress.ok) {
                 cloudAvailable = true;
-                students = await resStudents.json();
+                const localStudentsMap = getLocalStudentsMap();
+                const remoteStudents = await resStudents.json();
+                students = remoteStudents.map(s => ({
+                    ...s,
+                    class_group: s.class_group || localStudentsMap[s.student_key]?.class_group || null
+                }));
                 attempts = await resAttempts.json();
-                progressRows = await resProgress.json();
+                const remoteProgress = await resProgress.json();
+                progressRows = remoteProgress.map(p => {
+                    const loc = allLocalProg[p.student_key]?.[p.module_id];
+                    return {
+                        ...p,
+                        completed_at: p.completed_at || loc?.completed_at || null,
+                        is_late: p.is_late !== undefined && p.is_late !== null ? Boolean(p.is_late) : Boolean(loc?.is_late),
+                        points_earned: (p.points_earned !== undefined && p.points_earned !== null) ? Number(p.points_earned) : loc?.points_earned
+                    };
+                });
                 if (resPresence.ok) {
                     presenceRows = await resPresence.json();
                 }
@@ -554,6 +770,61 @@ export async function resetStudentPin(studentKey) {
             await fetch(url, {
                 method: "DELETE",
                 headers: getHeaders({ Prefer: "return=minimal" }, true)
+            });
+            return true;
+        } catch {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Elimina completament un alumne i TOTES les seves dades (perfil, progrés, intents, presència i sessió local).
+ */
+export async function deleteStudentCompletely(studentKey) {
+    if (!studentKey) return false;
+
+    // 1. Neteja completa a localStorage
+    const localStudents = getLocalStudentsMap();
+    delete localStudents[studentKey];
+    writeJSON(STORAGE_KEYS.students, localStudents);
+
+    const localProg = readJSON(STORAGE_KEYS.progress, {});
+    delete localProg[studentKey];
+    writeJSON(STORAGE_KEYS.progress, localProg);
+
+    const localAttempts = readJSON(STORAGE_KEYS.attempts, []);
+    writeJSON(STORAGE_KEYS.attempts, localAttempts.filter(a => a.student_key !== studentKey));
+
+    const localPresence = getLocalPresenceMap();
+    delete localPresence[studentKey];
+    writeJSON(STORAGE_KEYS.presence, localPresence);
+
+    const recent = getRecentProfiles().filter(p => normalizeStudentKey(p.displayName) !== studentKey);
+    writeJSON(STORAGE_KEYS.recentProfiles, recent);
+
+    const active = getActiveStudentSession();
+    if (active && (active.studentKey === studentKey || normalizeStudentKey(active.displayName) === studentKey)) {
+        setActiveStudentSession(null);
+    }
+    try {
+        localStorage.removeItem(`eq_welcome_seen_${studentKey}`);
+    } catch {}
+
+    // 2. Eliminació completa a Supabase (ON DELETE CASCADE + neteja explícita)
+    if (isSupabaseConfigured() && teacherAccessToken) {
+        try {
+            const enc = encodeURIComponent(studentKey);
+            const headers = getHeaders({ Prefer: "return=minimal" }, true);
+            await Promise.all([
+                fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.presence}?student_key=eq.${enc}`, { method: "DELETE", headers }),
+                fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.attempts}?student_key=eq.${enc}`, { method: "DELETE", headers }),
+                fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.progress}?student_key=eq.${enc}`, { method: "DELETE", headers })
+            ]);
+            await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.tables.students}?student_key=eq.${enc}`, {
+                method: "DELETE",
+                headers
             });
             return true;
         } catch {

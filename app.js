@@ -6,13 +6,14 @@ import {
     getActiveStudentSession,
     setActiveStudentSession,
     findStudentByName,
-    fetchStudentProgress
-} from "./storage.js";
-import { initAuth } from "./auth.js";
-import { initMap } from "./map.js";
-import { initLevelEngine } from "./levelEngine.js";
-import { initTeacherView } from "./teacher.js";
-import { createPresenceTracker } from "./presence.js";
+    fetchStudentProgress,
+    fetchDeadlines
+} from "./storage.js?v=14";
+import { initAuth } from "./auth.js?v=14";
+import { initMap } from "./map.js?v=15";
+import { initLevelEngine } from "./levelEngine.js?v=14";
+import { initTeacherView } from "./teacher.js?v=14";
+import { createPresenceTracker } from "./presence.js?v=14";
 
 // Pantalles principals
 const appHeader = document.getElementById("app-header");
@@ -33,6 +34,7 @@ const toastContainer = document.getElementById("toast-container");
 
 let activeStudent = null;
 let activeProgressMap = {};
+let activeDeadlinesMap = { "3A": {}, "3D": {}, "3E": {} };
 let currentScreenName = "login";
 const presenceTracker = createPresenceTracker();
 
@@ -125,11 +127,17 @@ async function enterMapForStudent(student) {
     activeStudent = {
         student_key: student.student_key || student.studentKey,
         display_name: student.display_name || student.displayName,
+        class_group: student.class_group || student.classGroup || null,
         xp: Number(student.xp) || 0
     };
 
-    activeProgressMap = await fetchStudentProgress(activeStudent.student_key);
-    mapController.render(activeStudent, activeProgressMap);
+    const [progMap, deadlinesMap] = await Promise.all([
+        fetchStudentProgress(activeStudent.student_key),
+        fetchDeadlines()
+    ]);
+    activeProgressMap = progMap;
+    activeDeadlinesMap = deadlinesMap;
+    mapController.render(activeStudent, activeProgressMap, activeDeadlinesMap);
     presenceTracker.start(activeStudent);
     presenceTracker.setContext("map", null);
     showScreen("map");
@@ -141,9 +149,10 @@ function openLevelScreen(level) {
     showScreen("module");
 }
 
-function returnToMap() {
+async function returnToMap() {
     if (!activeStudent) return;
-    mapController.render(activeStudent, activeProgressMap);
+    activeDeadlinesMap = await fetchDeadlines();
+    mapController.render(activeStudent, activeProgressMap, activeDeadlinesMap);
     presenceTracker.setContext("map", null);
     showScreen("map");
 }
@@ -158,6 +167,12 @@ const levelEngine = initLevelEngine({
     onProgressUpdated: updatedMap => {
         activeProgressMap = updatedMap;
     },
+    onGoalCompleted: ({ levelId, milestoneLabel, failedAttempts }) => {
+        // Esdeveniment de qualificació de Meta (Nivells 5, 8, 11, 14 i 15)
+        window.dispatchEvent(new CustomEvent("eq:goalCompleted", {
+            detail: { levelId, milestoneLabel, failedAttempts }
+        }));
+    },
     onLevelContextChange: levelId => {
         presenceTracker.setContext("module", levelId);
     },
@@ -169,7 +184,15 @@ const authController = initAuth({
     showToast
 });
 
-initTeacherView({ showToast });
+initTeacherView({
+    showToast,
+    onDeadlinesChanged: freshDeadlines => {
+        activeDeadlinesMap = freshDeadlines;
+        if (activeStudent && currentScreenName === "map") {
+            mapController.render(activeStudent, activeProgressMap, activeDeadlinesMap);
+        }
+    }
+});
 initHeaderScrollBehavior();
 
 // Navegació del Header i botons
